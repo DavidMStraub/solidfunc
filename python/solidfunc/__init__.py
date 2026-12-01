@@ -42,7 +42,7 @@ from ._frame import Plane, place
 from ._interface import import_shape
 from ._kinds import EdgeKind, FaceKind
 from ._mesh import Mesh, tessellate
-from ._modeling import loft, polyline3d, revolve, spline3d, sweep
+from ._modeling import loft, path3d, polyline3d, revolve, spline3d, sweep
 from ._topology import chamfer, edges, faces, fillet, shell, vertices
 from .planar import (
     Boundary,
@@ -108,6 +108,7 @@ __all__ = [
     "planar",
     "polygon",
     "polyline",
+    "path3d",
     "polyline3d",
     "profile",
     "rectangle",

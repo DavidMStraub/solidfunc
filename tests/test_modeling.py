@@ -104,6 +104,75 @@ def test_spline_path_evaluation_and_spatial_loft() -> None:
     assert sf.volume(sf.loft(sections)) > 0
 
 
+def _arched_band(y: float, rise: float) -> sf.Path3D:
+    """A 5 mm thick band under a spline arch, closed by two straight flanks."""
+    arch = [
+        (-70, y, 0),
+        (-30, y, 0.2 * rise),
+        (0, y, rise),
+        (30, y, 0.2 * rise),
+        (70, y, 0),
+    ]
+    top = [(x, y, z + 5) for x, y, z in reversed(arch)]
+    return sf.path3d(
+        [
+            sf.spline3d(arch),
+            sf.polyline3d([arch[-1], top[0]]),
+            sf.spline3d(top),
+            sf.polyline3d([top[-1], arch[0]]),
+        ]
+    )
+
+
+def test_path3d_joins_lines_and_splines() -> None:
+    band = _arched_band(0, 20)
+    assert band.is_closed
+    assert repr(band) == "<Path3D closed, 4 curves>"
+    assert band.point_at(0) == (-70, 0, 0)
+    assert band.point_at(0.25) == pytest.approx((70, 0, 0))
+    assert band.point_at(0.375) == pytest.approx((70, 0, 2.5))
+    assert band.tangent_at(0.25) == pytest.approx((0, 0, 1))
+
+    open_path = sf.path3d([sf.polyline3d([(0, 0, 0), (0, 0, 10)])])
+    assert not open_path.is_closed
+    with pytest.raises(ValueError, match="piece 1 starts"):
+        sf.path3d([open_path, sf.polyline3d([(0, 0, 10.001), (0, 5, 20)])])
+    with pytest.raises(ValueError, match="at least one"):
+        sf.path3d([])
+
+
+def test_loft_through_mixed_sections_keeps_its_flats_exact() -> None:
+    # Each section is the arch and its copy 5 mm higher, so its area is 5 * 140
+    # whatever the arch's shape, and the loft over 60 mm holds exactly 42000 mm3.
+    solid = sf.loft(
+        [_arched_band(y, rise) for y, rise in ((-30, 20), (0, 30), (30, 35))]
+    )
+    assert sf.volume(solid) == pytest.approx(42000)
+    assert sum(face.kind == "plane" for face in sf.faces(solid)) == 6
+
+
+def test_sweep_along_a_line_then_a_spline() -> None:
+    path = sf.path3d(
+        [
+            sf.polyline3d([(0, 0, 0), (0, 0, 10)]),
+            sf.spline3d([(0, 0, 10), (0, 0, 15), (0, 5, 20), (0, 15, 25)]),
+        ]
+    )
+    solid = sf.sweep(
+        sf.planar.profile(sf.planar.circle(radius=2)), path, plane=sf.Plane()
+    )
+    assert sf.volume(solid) > 4 * pi * 10
+
+
+def test_loft_refuses_a_section_that_crosses_itself() -> None:
+    # A cubic through sharp corners overshoots; with a 35 mm rise the band folds over.
+    corners = [(-70, 0), (-30, 7), (0, 35), (30, 7), (70, 0), (70, 5)]
+    corners += [(30, 12), (0, 40), (-30, 12), (-70, 5), (-70, 0)]
+    sections = [sf.spline3d([(x, y, z) for x, z in corners]) for y in (0, 30)]
+    with pytest.raises(ValueError, match="section 0 crosses itself"):
+        sf.loft(sections)
+
+
 def test_mirror_and_step_round_trip(tmp_path: Path) -> None:
     original = sf.translate(sf.box(size_x=2, size_y=3, size_z=4), x=3, y=1.5)
     reflected = sf.mirror(original, normal=(1, 0, 0))

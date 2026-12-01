@@ -50,7 +50,8 @@ def loft(sections: Iterable[Path3D], /, *, degree: int = 1) -> Shape:
     """Loft through closed spatial paths with corresponding curves.
 
     Every path needs the same number of curves, in the same traversal
-    order, with corresponding starts.
+    order, with corresponding starts. A section that crosses itself
+    raises ``ValueError``.
     """
 
 
@@ -65,7 +66,8 @@ def loft(
     Supply (profile, plane) pairs or closed spatial paths. Profile pairs
     use automatic boundary matching. Spatial paths must already have
     corresponding curves in the same traversal order, with corresponding
-    starts. Each section must enclose one planar region without holes.
+    starts. Each section must enclose one planar region without holes;
+    a spatial section that crosses itself raises ``ValueError``.
     ``degree`` is the polynomial degree in the direction through the
     sections (1 to 3).
     Supply at least two sections and more sections than the degree.
@@ -102,6 +104,17 @@ def spline3d(points: Iterable[Point3D], /, *, degree: int = 3) -> Path3D:
     interpolation points than the degree, in traversal order.
     """
     return _core._spline(list(points), degree)
+
+
+def path3d(pieces: Iterable[Path3D], /) -> Path3D:
+    """Join spatial paths end to end into one path, in traversal order.
+
+    Use it to mix exact straight segments with splines, for example a
+    loft section whose flats must stay planar. Each piece must start
+    within 1e-7 mm of where the previous one ends; the joint is closed
+    exactly. The same tolerance determines whether the result is closed.
+    """
+    return _core._path3d(list(pieces))
 
 
 def sweep(profile: Profile, path: Path3D, /, *, plane: Plane) -> Shape:

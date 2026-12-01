@@ -47,38 +47,191 @@ fn outer(profile: &Profile) -> PyResult<&[Seg2]> {
     Ok(&profile.region.outer.segs)
 }
 
-/// A connected spatial path. Construct it with polyline3d or spline3d.
+const JOIN_TOLERANCE: f64 = solidcore_ops::prism::EXTRUDE_TOLERANCE;
+
+fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1]).hypot(a[2] - b[2])
+}
+
+/// One curve of a spatial path with its evaluator and its natural parameter range.
+struct Segment {
+    evaluator: CurveEval,
+    domain: [f64; 2],
+}
+
+impl Segment {
+    fn new(curve: &Curve) -> PyResult<Self> {
+        let (geometry, domain) = match curve {
+            &Curve::Line { start, end } => (EvalGeometry::Line { start, end }, [0.0, 1.0]),
+            Curve::Nurbs {
+                degree,
+                points,
+                knots,
+            } => {
+                let domain = [knots[*degree], knots[knots.len() - degree - 1]];
+                let geometry = if points.iter().all(|point| point[3] == 1.0) {
+                    EvalGeometry::Spline {
+                        knots: knots.clone(),
+                        points: points.iter().map(|&[x, y, z, _]| [x, y, z]).collect(),
+                    }
+                } else {
+                    EvalGeometry::RationalSpline {
+                        knots: knots.clone(),
+                        homogeneous: points
+                            .iter()
+                            .map(|&[x, y, z, w]| [x * w, y * w, z * w, w])
+                            .collect(),
+                    }
+                };
+                (geometry, domain)
+            }
+            Curve::Arc { .. } => {
+                return Err(KernelError::new_err(
+                    "a spatial path holds an arc; this is a solidfunc bug",
+                ))
+            }
+        };
+        let evaluator = CurveEval::new(&geometry)
+            .map_err(|error| KernelError::new_err(format!("path evaluation: {error}")))?;
+        Ok(Self { evaluator, domain })
+    }
+
+    fn point(&self, t: f64) -> Option<[f64; 3]> {
+        self.evaluator
+            .point(t)
+            .map(|point| [point.x, point.y, point.z])
+    }
+
+    fn ends(&self) -> PyResult<[[f64; 3]; 2]> {
+        match (self.point(self.domain[0]), self.point(self.domain[1])) {
+            (Some(start), Some(end)) => Ok([start, end]),
+            _ => Err(KernelError::new_err("could not evaluate path endpoints")),
+        }
+    }
+}
+
+/// Move the start (`at_end == false`) or end of a line or clamped spline onto `point`.
+fn snap(curve: &mut Curve, point: [f64; 3], at_end: bool) {
+    match curve {
+        Curve::Line { start, end } => *if at_end { end } else { start } = point,
+        Curve::Nurbs { points, .. } => {
+            let index = if at_end { points.len() - 1 } else { 0 };
+            let [x, y, z] = point;
+            points[index] = [x, y, z, points[index][3]];
+        }
+        Curve::Arc { .. } => {}
+    }
+}
+
+/// A connected spatial path. Construct it with polyline3d, spline3d, or path3d.
 #[pyclass(frozen, module = "solidfunc")]
 struct Path3D {
     curves: Vec<Curve>,
-    evaluator: CurveEval,
+    pieces: Vec<Segment>,
     #[pyo3(get)]
     is_closed: bool,
 }
 
 impl Path3D {
-    fn new(points: &[[f64; 3]], curves: Vec<Curve>, geometry: EvalGeometry) -> PyResult<Self> {
-        let evaluator = CurveEval::new(&geometry)
-            .map_err(|error| KernelError::new_err(format!("path evaluation: {error}")))?;
-        let (Some(first), Some(last)) = (points.first(), points.last()) else {
-            return Err(PyValueError::new_err("path needs points"));
+    fn new(curves: Vec<Curve>) -> PyResult<Self> {
+        let pieces = curves
+            .iter()
+            .map(Segment::new)
+            .collect::<PyResult<Vec<_>>>()?;
+        let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else {
+            return Err(PyValueError::new_err("path needs at least one curve"));
         };
-        let [x, y, z] = std::array::from_fn(|i| first[i] - last[i]);
+        let is_closed = distance(first.ends()?[0], last.ends()?[1]) <= JOIN_TOLERANCE;
         Ok(Self {
             curves,
-            evaluator,
-            is_closed: x.hypot(y).hypot(z) <= solidcore_ops::prism::EXTRUDE_TOLERANCE,
+            pieces,
+            is_closed,
         })
     }
 
-    fn parameter(&self, fraction: f64) -> PyResult<f64> {
+    /// The piece and its own parameter at a fraction of the whole path. Each curve takes
+    /// an equal share; at a joint the outgoing curve is used, at the very end the last.
+    fn locate(&self, fraction: f64) -> PyResult<(&Segment, f64)> {
         if !(0.0..=1.0).contains(&fraction) {
             return Err(PyValueError::new_err(
                 "path parameter must be between 0 and 1",
             ));
         }
-        Ok(fraction * self.curves.len() as f64)
+        let scaled = fraction * self.pieces.len() as f64;
+        let index = (scaled.floor() as usize).min(self.pieces.len() - 1);
+        let piece = &self.pieces[index];
+        let [a, b] = piece.domain;
+        Ok((piece, a + (scaled - index as f64) * (b - a)))
     }
+
+    /// Points along the path, with its ends: one per line, `per_span` per spline knot span.
+    fn samples(&self, per_span: usize) -> Vec<[f64; 3]> {
+        let mut points = Vec::new();
+        for (curve, piece) in self.curves.iter().zip(&self.pieces) {
+            let count = match curve {
+                Curve::Nurbs { knots, .. } => {
+                    per_span * knots.windows(2).filter(|pair| pair[1] > pair[0]).count()
+                }
+                _ => 1,
+            };
+            let [a, b] = piece.domain;
+            points.extend(
+                (0..count).filter_map(|k| piece.point(a + (b - a) * k as f64 / count as f64)),
+            );
+        }
+        if let Some(end) = self
+            .pieces
+            .last()
+            .and_then(|piece| piece.point(piece.domain[1]))
+        {
+            points.push(end);
+        }
+        points
+    }
+}
+
+/// Where a closed section crosses itself, from a dense polygon of it projected onto its
+/// best-fit plane. Segments that share an end are not compared.
+fn self_crossing(path: &Path3D) -> Option<[f64; 3]> {
+    let mut points = path.samples(32);
+    points.pop(); // the closing point repeats the first
+    let n = points.len();
+    if n < 4 {
+        return None;
+    }
+    // Newell's normal of the polygon and a basis of its plane.
+    let mut normal = [0.0; 3];
+    for i in 0..n {
+        let (p, q) = (points[i], points[(i + 1) % n]);
+        normal[0] += (p[1] - q[1]) * (p[2] + q[2]);
+        normal[1] += (p[2] - q[2]) * (p[0] + q[0]);
+        normal[2] += (p[0] - q[0]) * (p[1] + q[1]);
+    }
+    let axis = (0..3).max_by(|&a, &b| normal[a].abs().total_cmp(&normal[b].abs()))?;
+    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+    let flat: Vec<[f64; 2]> = points.iter().map(|p| [p[u], p[v]]).collect();
+    let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
+    let sub = |a: [f64; 2], b: [f64; 2]| [a[0] - b[0], a[1] - b[1]];
+    for i in 0..n {
+        let (p, r) = (flat[i], sub(flat[(i + 1) % n], flat[i]));
+        for j in i + 2..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (q, s) = (flat[j], sub(flat[(j + 1) % n], flat[j]));
+            let denominator = cross(r, s);
+            if denominator == 0.0 {
+                continue;
+            }
+            let t = cross(sub(q, p), s) / denominator;
+            let w = cross(sub(q, p), r) / denominator;
+            if (0.0..1.0).contains(&t) && (0.0..1.0).contains(&w) && t > 0.0 && w > 0.0 {
+                let (a, b) = (points[i], points[(i + 1) % n]);
+                return Some(std::array::from_fn(|k| a[k] + t * (b[k] - a[k])));
+            }
+        }
+    }
+    None
 }
 
 #[pymethods]
@@ -93,23 +246,26 @@ impl Path3D {
 
     /// Return the world XYZ point at a parameter from 0 to 1.
     ///
-    /// Each polyline segment takes an equal share of the range. A spline
-    /// uses its normalized knot parameter. The parameter is dimensionless.
+    /// Each curve (a polyline segment or a whole spline) takes an equal
+    /// share of the range. Within a spline the share follows its normalized
+    /// knot parameter. The parameter is dimensionless.
     fn point_at(&self, parameter: f64) -> PyResult<(f64, f64, f64)> {
-        self.evaluator
-            .point(self.parameter(parameter)?)
-            .map(|point| (point.x, point.y, point.z))
+        let (piece, t) = self.locate(parameter)?;
+        piece
+            .point(t)
+            .map(|[x, y, z]| (x, y, z))
             .ok_or_else(|| KernelError::new_err("could not evaluate path point"))
     }
 
     /// Return the unit XYZ tangent at a parameter from 0 to 1.
     ///
-    /// At a polyline corner, use the outgoing segment, and at the final
-    /// endpoint use the incoming segment.
+    /// At a joint between curves, use the outgoing curve, and at the final
+    /// endpoint use the incoming curve.
     fn tangent_at(&self, parameter: f64) -> PyResult<(f64, f64, f64)> {
-        let (_, derivative) = self
+        let (piece, t) = self.locate(parameter)?;
+        let (_, derivative) = piece
             .evaluator
-            .derivs(self.parameter(parameter)?)
+            .derivs(t)
             .ok_or_else(|| KernelError::new_err("could not evaluate path tangent"))?;
         let tangent = derivative
             .unitize()
@@ -137,13 +293,41 @@ fn _polyline3d(points: Vec<[f64; 3]>) -> PyResult<Path3D> {
             end: pair[1],
         })
         .collect();
-    Path3D::new(
-        &points,
-        curves,
-        EvalGeometry::Polyline {
-            points: points.clone(),
-        },
-    )
+    Path3D::new(curves)
+}
+
+#[pyfunction]
+fn _path3d(paths: Vec<PyRef<'_, Path3D>>) -> PyResult<Path3D> {
+    let mut curves: Vec<Curve> = Vec::new();
+    let mut end: Option<[f64; 3]> = None;
+    for (index, path) in paths.iter().enumerate() {
+        let start = path.pieces[0].ends()?[0];
+        if let Some(end) = end {
+            let gap = distance(start, end);
+            if gap > JOIN_TOLERANCE {
+                return Err(PyValueError::new_err(format!(
+                    "path3d: piece {index} starts {gap:.3e} mm from the end of piece {}",
+                    index - 1
+                )));
+            }
+        }
+        let first = curves.len();
+        curves.extend(path.curves.iter().cloned());
+        if let Some(end) = end {
+            snap(&mut curves[first], end, false);
+        }
+        end = Some(path.pieces[path.pieces.len() - 1].ends()?[1]);
+    }
+    let (Some(first), Some(_)) = (curves.first(), end) else {
+        return Err(PyValueError::new_err("path3d needs at least one path"));
+    };
+    let closed = Path3D::new(curves.clone())?.is_closed;
+    if closed {
+        let start = Segment::new(first)?.ends()?[0];
+        let last = curves.len() - 1;
+        snap(&mut curves[last], start, true);
+    }
+    Path3D::new(curves)
 }
 
 #[pyfunction]
@@ -166,16 +350,9 @@ fn _spline(py: Python<'_>, points: Vec<[f64; 3]>, degree: usize) -> PyResult<Pat
             .iter()
             .map(|&[x, y, z]| [x, y, z, 1.0])
             .collect(),
-        knots: knots.clone(),
+        knots,
     };
-    Path3D::new(
-        &points,
-        vec![curve],
-        EvalGeometry::Spline {
-            knots,
-            points: control_points,
-        },
-    )
+    Path3D::new(vec![curve])
 }
 
 #[pyfunction]
@@ -246,6 +423,16 @@ fn _loft_paths(py: Python<'_>, paths: Vec<PyRef<'_, Path3D>>, degree: u32) -> Py
         return Err(PyValueError::new_err(
             "spatial loft sections must be closed paths with corresponding curves",
         ));
+    }
+    for (index, path) in paths.iter().enumerate() {
+        let path: &Path3D = path;
+        if let Some([x, y, z]) = py.detach(|| self_crossing(path)) {
+            return Err(PyValueError::new_err(format!(
+                "loft: section {index} crosses itself near ({x:.3}, {y:.3}, {z:.3}); \
+                 interpolating splines overshoot at sharp corners, so join straight \
+                 segments and splines with path3d instead"
+            )));
+        }
     }
     let sections: Vec<_> = paths.iter().map(|path| path.curves.clone()).collect();
     py.detach(|| sweep::loft(&sections, degree, true))
@@ -319,6 +506,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Path3D>()?;
     module.add_function(wrap_pyfunction!(_polyline3d, module)?)?;
     module.add_function(wrap_pyfunction!(_spline, module)?)?;
+    module.add_function(wrap_pyfunction!(_path3d, module)?)?;
     module.add_function(wrap_pyfunction!(_revolve, module)?)?;
     module.add_function(wrap_pyfunction!(_loft, module)?)?;
     module.add_function(wrap_pyfunction!(_loft_paths, module)?)?;

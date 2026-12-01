@@ -50,18 +50,19 @@ and reports closure via `.is_closed`. `Boundary` is the alias
 
 ## Spatial paths
 
-`Path3D` stores native line segments or an interpolating B-spline with its
-control points and knots. It exposes `.is_closed`, `.point_at(parameter)`,
+`Path3D` stores a sequence of native line segments and interpolating
+B-splines with their control points and knots. It exposes `.is_closed`, `.point_at(parameter)`,
 and `.tangent_at(parameter)`.
 
 | Signature | Behavior |
 | --- | --- |
 | `polyline3d(points: Iterable[Point3D], /) -> Path3D` | Joins two or more world points with straight segments. |
 | `spline3d(points: Iterable[Point3D], /, *, degree: int = 3) -> Path3D` | Interpolates a clamped B-spline through world points in traversal order. |
+| `path3d(pieces: Iterable[Path3D], /) -> Path3D` | Joins paths end to end, so straight segments and splines can be mixed. Neighboring ends must be within 1e-7 mm and are joined exactly. The same tolerance determines closure. |
 
-Path evaluation uses a dimensionless parameter on [0, 1]. Each polyline
-segment covers an equal share of the interval. Splines use their normalized
-knot parameter.
+Path evaluation uses a dimensionless parameter on [0, 1]. Each curve, a
+polyline segment or a whole spline, covers an equal share of the interval.
+Within a spline the share follows its normalized knot parameter.
 
 ## Building solids
 
@@ -76,7 +77,7 @@ knot parameter.
 | `torus(*, major_radius: float, minor_radius: float) -> Shape` | Ring torus around the Z axis resting on z = 0. `major_radius` reaches the centre of the tube and is larger than the tube's `minor_radius`. |
 | `extrude(profile: Profile, *, distance: float, plane: Plane = Plane()) -> Shape` | Extrudes by a finite, nonzero signed distance normal to the placement plane. Defaults to world XY. |
 | `revolve(profile: Profile, *, axis_direction: Point3D, axis_origin: Point3D = (0.0, 0.0, 0.0), angle_deg: float = 360.0, plane: Plane = Plane()) -> Shape` | Revolves a single-boundary profile around an axis in its placement plane. Angle is greater than zero and at most 360 degrees. |
-| `loft(sections: Iterable[tuple[Profile, Plane]] \| Iterable[Path3D], /, *, degree: int = 1) -> Shape` | Caps a solid through placed profiles or through closed spatial paths with corresponding curves. Sections must be planar and without holes. `degree` is the polynomial degree in the direction through the sections. |
+| `loft(sections: Iterable[tuple[Profile, Plane]] \| Iterable[Path3D], /, *, degree: int = 1) -> Shape` | Caps a solid through placed profiles or through closed spatial paths with corresponding curves. Sections must be planar and without holes, and a spatial section that crosses itself raises `ValueError`. `degree` is the polynomial degree in the direction through the sections. |
 | `sweep(profile: Profile, path: Path3D, /, *, plane: Plane) -> Shape` | Sweeps a profile, including any holes, from the start of the path. Sharp polyline corners are mitred. |
 
 Primitives share one convention: centred in local XY with the base at
