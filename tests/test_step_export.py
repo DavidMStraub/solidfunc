@@ -76,6 +76,42 @@ def test_step_round_trip(tmp_path: Path, as_string: bool) -> None:
     assert sf.bounds(original) == ((-5, -10, 0), (5, 10, 30))
 
 
+def _arched_band(y: float, rise: float) -> sf.Path3D:
+    arch = [
+        (-70, y, 0),
+        (-30, y, 0.4 * rise),
+        (0, y, rise),
+        (30, y, 0.4 * rise),
+        (70, y, 0),
+    ]
+    top = [(x, y, z + 5) for x, y, z in reversed(arch)]
+    return sf.path3d(
+        [
+            sf.spline3d(arch),
+            sf.polyline3d([arch[-1], top[0]]),
+            sf.spline3d(top),
+            sf.polyline3d([top[-1], arch[0]]),
+        ]
+    )
+
+
+def test_step_round_trip_of_a_hole_through_a_spline_face(tmp_path: Path) -> None:
+    # The hole's rims run across the loft's spline faces, so their pcurves have no
+    # closed form and the importer has the kernel make them.
+    band = sf.loft([_arched_band(-30, 20), _arched_band(30, 35)])
+    pin = sf.translate(sf.cylinder(radius=3, height=100), x=10, z=-10)
+    pierced = sf.difference(band, pin)
+    assert pierced is not None
+    path = tmp_path / "pierced.step"
+    sf.export_step(pierced, path)
+
+    imported = sf.import_step(path)
+
+    # The band is 5 mm thick everywhere, so the pin takes 9 pi * 5 mm3 from 42000.
+    assert sf.volume(imported) == pytest.approx(42000 - 45 * math.pi)
+    assert len(sf.faces(imported)) == len(sf.faces(pierced))
+
+
 def test_step_file_and_input_preservation(tmp_path: Path) -> None:
     block = sf.box(size_x=10, size_y=20, size_z=30)
     path = tmp_path / "block.step"

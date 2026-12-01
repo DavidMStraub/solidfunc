@@ -7,11 +7,12 @@ use solidcore_ops::{boolean::union_all, placed_bodies, Body};
 use solidcore_record::step::product;
 use solidcore_step::{p21, topology};
 
+use crate::step_trims::KernelTrims;
 use crate::{KernelError, Shape};
 
 fn read(text: &str) -> Result<Body, String> {
     let exchange = p21::parse(text).map_err(|error| error.to_string())?;
-    let read = topology::read_solids(&exchange);
+    let read = topology::read_solids_with(&exchange, &KernelTrims);
     if let Some(failure) = read.failures.first() {
         return Err(format!(
             "STEP entity #{}: {}",

@@ -13,6 +13,7 @@ mod mesh;
 mod modeling;
 mod planar;
 mod step_import;
+mod step_trims;
 mod topology;
 
 create_exception!(_core, KernelError, PyRuntimeError);
