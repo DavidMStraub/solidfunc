@@ -5,13 +5,24 @@ Usage: python make_logo.py docs/logo
 The lockups use IBM Plex Mono SemiBold. To make them font-independent, outline
 the text afterwards:
 
-    inkscape lockup.svg --export-text-to-path --export-plain-svg --export-filename=lockup.svg
+    inkscape lockup.svg --export-text-to-path --export-plain-svg \
+        --export-filename=lockup.svg
 """
+
 import math
 import sys
 
 # Lambda profile, y up, CCW.
-LAMBDA = [(0, 0), (17, 0), (33.5, 31.5), (48, 0), (65, 0), (25, 80), (8, 80), (25.4, 45.2)]
+LAMBDA = [
+    (0, 0),
+    (17, 0),
+    (33.5, 31.5),
+    (48, 0),
+    (65, 0),
+    (25, 80),
+    (8, 80),
+    (25.4, 45.2),
+]
 ANG = math.radians(35)
 
 FRONT = "#D63A7A"
@@ -44,7 +55,17 @@ def pts(poly, ox, oy, s):
     return " ".join(f"{ox + x * s:.2f},{oy - y * s:.2f}" for x, y in poly)
 
 
-def mark(ox, oy, s, depth=20, front=FRONT, top=LIGHT["top"], side=LIGHT["side"], gap=0.0, uid="m"):
+def mark(
+    ox,
+    oy,
+    s,
+    depth=20,
+    front=FRONT,
+    top=LIGHT["top"],
+    side=LIGHT["side"],
+    gap=0.0,
+    uid="m",
+):
     """Draw the mark with the front face's lower-left corner at (ox, oy).
 
     With gap > 0 the sides are cut back from the front face by that width, so
@@ -53,14 +74,19 @@ def mark(ox, oy, s, depth=20, front=FRONT, top=LIGHT["top"], side=LIGHT["side"],
     out, sides = [], []
     for _, quad, up in side_quads(depth):
         c = top if up else side
-        sides.append(f'<polygon points="{pts(quad, ox, oy, s)}" fill="{c}" stroke="{c}" '
-                     f'stroke-width="{0.6 * s:.2f}" stroke-linejoin="round"/>')
+        sides.append(
+            f'<polygon points="{pts(quad, ox, oy, s)}" fill="{c}" stroke="{c}" '
+            f'stroke-width="{0.6 * s:.2f}" stroke-linejoin="round"/>'
+        )
     front_pts = pts(LAMBDA, ox, oy, s)
     if gap:
-        out.append(f'<mask id="{uid}" maskUnits="userSpaceOnUse" x="-1000" y="-1000" width="3000" height="3000">'
-                   f'<rect x="-1000" y="-1000" width="3000" height="3000" fill="white"/>'
-                   f'<polygon points="{front_pts}" fill="black" stroke="black" '
-                   f'stroke-width="{2 * gap:.2f}" stroke-linejoin="miter"/></mask>')
+        out.append(
+            f'<mask id="{uid}" maskUnits="userSpaceOnUse" '
+            'x="-1000" y="-1000" width="3000" height="3000">'
+            f'<rect x="-1000" y="-1000" width="3000" height="3000" fill="white"/>'
+            f'<polygon points="{front_pts}" fill="black" stroke="black" '
+            f'stroke-width="{2 * gap:.2f}" stroke-linejoin="miter"/></mask>'
+        )
         out.append(f'<g mask="url(#{uid})">' + "".join(sides) + "</g>")
     else:
         out.extend(sides)
@@ -70,14 +96,22 @@ def mark(ox, oy, s, depth=20, front=FRONT, top=LIGHT["top"], side=LIGHT["side"],
 
 def svg(w, h, body, px=None):
     size = f' width="{px[0]}" height="{px[1]}"' if px else ""
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.2f} {h:.2f}"{size}>\n{body}\n</svg>\n'
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.2f} {h:.2f}"{size}>'
+        f"\n{body}\n</svg>\n"
+    )
 
 
 def square(depth, pad, **kw):
     dx, dy = offset(depth)
     w, h = 65 + dx, 80 + dy
     size = max(w, h) + 2 * pad
-    return svg(size, size, mark((size - w) / 2, size - (size - h) / 2, 1, depth, **kw), (512, 512))
+    return svg(
+        size,
+        size,
+        mark((size - w) / 2, size - (size - h) / 2, 1, depth, **kw),
+        (512, 512),
+    )
 
 
 def icon():
@@ -105,16 +139,24 @@ def lockup(dark=False):
     # Centre the wordmark (ascender top to baseline, 46.5 units for IBM Plex
     # Mono SemiBold at 62) on the lambda's front face.
     baseline = base - (80 * s / 2 - 46.5 / 2)
-    word = (f'<text x="{text_x:.1f}" y="{baseline:.1f}" font-family="IBM Plex Mono" font-weight="600" '
-            f'font-size="62" letter-spacing="-1.5" fill="{pal["ink"]}">solid'
-            f'<tspan fill="{FRONT}">func</tspan></text>')
+    word = (
+        f'<text x="{text_x:.1f}" y="{baseline:.1f}" '
+        'font-family="IBM Plex Mono" font-weight="600" '
+        f'font-size="62" letter-spacing="-1.5" fill="{pal["ink"]}">solid'
+        f'<tspan fill="{FRONT}">func</tspan></text>'
+    )
     body = mark(pad, base, s, depth, top=pal["top"], side=pal["side"]) + "\n" + word
     return svg(W, H, body, (round(W * 2), round(H * 2)))
 
 
 if __name__ == "__main__":
     out = sys.argv[1]
-    files = {"icon": icon(), "favicon": favicon(), "icon-mono": mono_icon(),
-             "lockup": lockup(), "lockup-dark": lockup(dark=True)}
+    files = {
+        "icon": icon(),
+        "favicon": favicon(),
+        "icon-mono": mono_icon(),
+        "lockup": lockup(),
+        "lockup-dark": lockup(dark=True),
+    }
     for name, text in files.items():
         open(f"{out}/{name}.svg", "w").write(text)
