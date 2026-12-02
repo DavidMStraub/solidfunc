@@ -1,4 +1,7 @@
-# solidfunc
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/logo/lockup-dark.svg">
+  <img alt="solidfunc" src="https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/logo/lockup.svg" width="360">
+</picture>
 
 [![PyPI](https://img.shields.io/pypi/v/solidfunc?cacheSeconds=3600)](https://pypi.org/project/solidfunc/)
 [![Python](https://img.shields.io/pypi/pyversions/solidfunc?cacheSeconds=3600)](https://pypi.org/project/solidfunc/)
