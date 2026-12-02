@@ -109,6 +109,15 @@ CadQuery's functional API throughout, and the first part above comes from
 [chapter 2](https://github.com/DavidMStraub/cad-as-code-book/blob/main/chapters/ch02-first-parts.md).
 solidfunc borrows many ideas from CadQuery and build123d.
 
+### Coverage
+
+solidfunc builds single solids from primitives, extrusions, revolutions,
+lofts, and sweeps, with booleans, placement, fillets, chamfers, and
+shelling, face and edge queries, volume, area, and centroid, and STEP import
+and export. Assemblies, colours, open sheets and shells, and 2D operations
+on profiles aren't supported yet. solidfunc is below 1.0: a new minor
+version, such as 0.2, can change the API.
+
 ### Findings
 
 - SolidCore builds solids from geometric sketch records (segments, loops,
@@ -123,29 +132,31 @@ solidfunc borrows many ideas from CadQuery and build123d.
 - SolidCore's booleans consume their operands, so solidfunc copies its
   inputs to keep every value unchanged.
 - SolidCore unites many bodies in one call, which became `union(*shapes)`.
+- Run on springrep and OCCT (see below), the examples build the same solids,
+  with the same volumes and faces; only a smooth loft differs slightly, since
+  each kernel fits it its own way. The contract bends at the edges: only
+  SolidCore names the largest fillet radius that fits, springrep and OCCT
+  name the STEP product rather than the solid, and OCCT pads the bounds of
+  some curved surfaces, such as a torus, by its 1e-7 mm tolerance.
 
-### A second kernel
+### Other kernels
 
-The same API also runs on [springrep](https://github.com/springcraft-ai/springrep),
-another B-rep kernel in Rust, as an experimental backend for comparing the two:
+The same API also runs on two other kernels, as experimental backends for
+comparing them: [springrep](https://github.com/springcraft-ai/springrep), another
+B-rep kernel in Rust, and OCCT, the kernel of CadQuery and build123d, through
+[nanocct](https://github.com/bernhard-42/nanocct)'s Python bindings.
 
 ```sh
-pip install solidfunc-springrep
-SOLIDFUNC_KERNEL=springrep python my_part.py
+pip install solidfunc-springrep              # springrep
+pip install 'solidfunc[occt]'                # OCCT, on Python 3.12 or later
+SOLIDFUNC_KERNEL=springrep python my_part.py # or SOLIDFUNC_KERNEL=occt
 ```
 
-All but four tests pass on both kernels;
-[backends/springrep](https://github.com/DavidMStraub/solidfunc/tree/main/backends/springrep)
-lists those four and what the binding has to bridge.
-
-### Coverage
-
-solidfunc builds single solids from primitives, extrusions, revolutions,
-lofts, and sweeps, with booleans, placement, fillets, chamfers, and
-shelling, face and edge queries, volume, area, and centroid, and STEP import
-and export. Assemblies, colours, open sheets and shells, and 2D operations
-on profiles aren't supported yet. solidfunc is below 1.0: a new minor
-version, such as 0.2, can change the API.
+The backends' READMEs,
+[springrep](https://github.com/DavidMStraub/solidfunc/tree/main/backends/springrep)
+and
+[OCCT](https://github.com/DavidMStraub/solidfunc/tree/main/python/solidfunc/_core_occt),
+list the tests that differ on each and what each binding has to bridge.
 
 ## Development
 

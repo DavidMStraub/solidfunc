@@ -42,6 +42,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.optional-dependencies]
+# Experimental: SOLIDFUNC_KERNEL=occt runs solidfunc on OCCT. nanocct needs Python 3.12.
+occt = ["nanocct==8.0.2.1; python_version >= '3.12'"]
+
 [project.urls]
 Repository = "https://github.com/DavidMStraub/solidfunc"
 Documentation = "https://github.com/DavidMStraub/solidfunc/blob/main/API.md"
@@ -92,6 +96,9 @@ select = ["E", "F", "I", "UP", "B"]
 python_version = "3.11"
 strict = true
 files = ["python/solidfunc", "examples"]
+# The OCCT backend runs on Python 3.12 and later only, like nanocct, so CI checks it
+# on its own: mypy --python-version 3.12 python/solidfunc/_core_occt/*.py
+exclude = ["python/solidfunc/_core_occt/"]
 
 [[tool.mypy.overrides]]
 module = ["cadquery", "ocp_vscode"]

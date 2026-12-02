@@ -65,3 +65,22 @@ jobs:
         env:
           SOLIDFUNC_KERNEL: springrep
         run: uv run --no-sync pytest
+
+  occt:
+    name: OCCT backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+      - name: Install Rust toolchain
+        run: rustup show active-toolchain
+      # Python 3.12: the oldest that nanocct, and so the backend, supports.
+      - name: Install package with the occt extra and development tools
+        run: uv sync --locked --python 3.12 --extra occt --config-setting build-args=--profile=dev
+      - run: uv run --no-sync mypy --python-version 3.12 python/solidfunc/_core_occt/*.py
+      - name: Test on OCCT
+        env:
+          SOLIDFUNC_KERNEL: occt
+        run: uv run --no-sync pytest

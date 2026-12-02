@@ -61,6 +61,9 @@ def test_invalid_cone(arguments: dict[str, float], message: str) -> None:
         sf.cone(**arguments)  # type: ignore[call-overload]
 
 
+@pytest.mark.kernel_differs(
+    "occt", "OCCT pads the bounds of a curved surface by its 1e-7 mm tolerance"
+)
 def test_torus_rests_on_z0() -> None:
     ring = sf.torus(major_radius=10, minor_radius=2)
     assert sf.volume(ring) == pytest.approx(2 * math.pi**2 * 10 * 2**2)

@@ -60,6 +60,9 @@ def test_face_plane_and_fillet_from_the_hole_rim() -> None:
         sf.fillet(sf.translate(drilled), [rim], radius=1)
 
 
+@pytest.mark.kernel_differs(
+    "occt", "OCCT pads the bounds of a curved surface by its 1e-7 mm tolerance"
+)
 def test_round_to_rectangular_loft() -> None:
     circle = sf.profile(sf.circle(radius=25))
     rectangle = sf.profile(sf.rectangle(size_x=60, size_y=40))
@@ -394,6 +397,9 @@ def test_blending_no_edges_says_so(operation: str) -> None:
 @pytest.mark.kernel_differs(
     "springrep",
     "springrep does not name the largest fillet radius that fits",
+)
+@pytest.mark.kernel_differs(
+    "occt", "OCCT does not name the largest fillet radius that fits"
 )
 def test_a_fillet_too_large_names_the_largest_that_fits() -> None:
     block = sf.box(size_x=10, size_y=10, size_z=10)
