@@ -1,0 +1,31 @@
+[package]
+name = "solidfunc-springrep"
+version = "0.1.2"
+edition = "2024"
+rust-version = "1.99"
+description = "Experimental springrep backend for solidfunc's private _core interface."
+license = "MIT"
+publish = false
+
+[lib]
+name = "_core_springrep"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30.1", features = ["abi3-py311"] }
+springrep = "=2.1.1"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[profile.release]
+debug = 0
+strip = "debuginfo"
+
+# Not a member of the solidfunc crate's build: it needs a newer toolchain.
+[workspace]

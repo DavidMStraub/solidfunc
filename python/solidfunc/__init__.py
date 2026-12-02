@@ -6,7 +6,10 @@ opaque and operations leave their inputs unchanged.
 
 from importlib.metadata import version
 
-from . import planar
+from . import (
+    _kernel,  # noqa: F401  (first: it selects the kernel extension)
+    planar,
+)
 from ._api import (
     Bounds,
     Point3D,

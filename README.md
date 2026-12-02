@@ -119,6 +119,20 @@ solidfunc borrows many ideas from CadQuery and build123d.
   inputs to keep every value unchanged.
 - SolidCore unites many bodies in one call, which became `union(*shapes)`.
 
+### A second kernel
+
+The same API also runs on [springrep](https://github.com/springcraft-ai/springrep),
+another B-rep kernel in Rust, as an experimental backend for comparing the two:
+
+```sh
+pip install solidfunc-springrep
+SOLIDFUNC_KERNEL=springrep python my_part.py
+```
+
+All but four tests pass on both kernels;
+[backends/springrep](https://github.com/DavidMStraub/solidfunc/tree/main/backends/springrep)
+lists those four and what the binding has to bridge.
+
 ### Coverage
 
 solidfunc builds single solids from primitives, extrusions, revolutions,

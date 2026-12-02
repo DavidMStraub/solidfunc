@@ -304,6 +304,7 @@ fn _step_text(py: Python<'_>, shape: &Shape, file_name: &str, name: &str) -> PyR
 
 #[pymodule]
 fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add("KERNEL", "solidcore")?;
     module.add_class::<Shape>()?;
     module.add("KernelError", module.py().get_type::<KernelError>())?;
     module.add(

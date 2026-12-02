@@ -40,3 +40,28 @@ jobs:
         if: matrix.python == '3.11'
         run: uv run --no-sync --with 'cadquery>=2.8,<3' pytest tests/test_step_export.py
       - run: uv run --no-sync python examples/hello_world.py
+
+  springrep:
+    name: springrep backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+      - name: Install Rust toolchains
+        run: |
+          rustup show active-toolchain
+          (cd backends/springrep && rustup show active-toolchain)
+      - name: Install package and development tools
+        run: uv sync --locked --python 3.11 --config-setting build-args=--profile=dev
+      - name: Check the backend crate
+        working-directory: backends/springrep
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+      - run: backends/springrep/develop.sh
+      - name: Test on springrep
+        env:
+          SOLIDFUNC_KERNEL: springrep
+        run: uv run --no-sync pytest

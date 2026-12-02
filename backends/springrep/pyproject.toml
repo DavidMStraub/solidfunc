@@ -1,0 +1,44 @@
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "solidfunc-springrep"
+dynamic = ["version"]
+description = "Experimental springrep kernel for solidfunc, for comparing B-rep kernels behind one API."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "licenses/*"]
+authors = [{ name = "David M. Straub" }]
+keywords = ["cad", "cad-as-code", "brep", "springrep", "solidfunc"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Multimedia :: Graphics :: 3D Modeling",
+    "Topic :: Scientific/Engineering",
+]
+# The binding implements solidfunc's private _core interface, so the versions move
+# together; the publish workflow checks that this pin matches the version.
+dependencies = ["solidfunc==0.1.2"]
+
+[project.urls]
+Repository = "https://github.com/DavidMStraub/solidfunc"
+Documentation = "https://github.com/DavidMStraub/solidfunc/tree/main/backends/springrep"
+springrep = "https://github.com/springcraft-ai/springrep"
+
+[tool.maturin]
+module-name = "solidfunc._core_springrep"
+bindings = "pyo3"
+# The extension lands inside the solidfunc package. python/solidfunc holds only a
+# placeholder, kept in the sdist so that a rebuild finds the directory, and left out
+# of the wheel so that nothing besides the extension is installed into solidfunc/.
+python-source = "python"
+include = [
+    { path = "Cargo.lock", format = "sdist" },
+    { path = "python/solidfunc/.gitkeep", format = "sdist" },
+]
+exclude = [{ path = "python/solidfunc/.gitkeep", format = "wheel" }]

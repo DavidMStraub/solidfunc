@@ -21,12 +21,21 @@ jobs:
           uv run --no-project --with packaging python -c '
           import os, tomllib
           from packaging.version import Version
-          with open("Cargo.toml", "rb") as stream:
-              version = Version(tomllib.load(stream)["package"]["version"])
+          def load(path):
+              with open(path, "rb") as stream:
+                  return tomllib.load(stream)
+          version = Version(load("Cargo.toml")["package"]["version"])
           tag = os.environ["RELEASE_TAG"]
           expected = f"v{version}"
           if tag != expected:
               raise SystemExit(f"Release tag {tag!r} must be {expected!r}")
+          # solidfunc-springrep implements the private interface of this release.
+          backend = Version(load("backends/springrep/Cargo.toml")["package"]["version"])
+          if backend != version:
+              raise SystemExit(f"springrep backend is {backend}, solidfunc is {version}")
+          pin = load("backends/springrep/pyproject.toml")["project"]["dependencies"]
+          if pin != [f"solidfunc=={version}"]:
+              raise SystemExit(f"springrep backend requires {pin}, not solidfunc=={version}")
           '
 
   build:
@@ -43,14 +52,10 @@ jobs:
     permissions:
       id-token: write
     steps:
+      # solidfunc and solidfunc-springrep: each PyPI project trusts this workflow.
       - uses: actions/download-artifact@v8.0.2
         with:
-          pattern: wheels-*
           merge-multiple: true
-          path: dist
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: sdist
           path: dist
       - uses: astral-sh/setup-uv@v10.3.3
       - name: Publish using PyPI trusted publishing

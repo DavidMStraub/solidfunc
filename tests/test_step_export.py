@@ -112,6 +112,10 @@ def test_step_round_trip_of_a_hole_through_a_spline_face(tmp_path: Path) -> None
     assert len(sf.faces(imported)) == len(sf.faces(pierced))
 
 
+@pytest.mark.kernel_differs(
+    "springrep",
+    "springrep's STEP writer names the product and representation, not the solid",
+)
 def test_step_file_and_input_preservation(tmp_path: Path) -> None:
     block = sf.box(size_x=10, size_y=20, size_z=30)
     path = tmp_path / "block.step"

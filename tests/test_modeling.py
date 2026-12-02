@@ -151,6 +151,10 @@ def test_loft_through_mixed_sections_keeps_its_flats_exact() -> None:
     assert sum(face.kind == "plane" for face in sf.faces(solid)) == 6
 
 
+@pytest.mark.kernel_differs(
+    "springrep",
+    "springrep sweeps along a polyline or one curve, not a path of both",
+)
 def test_sweep_along_a_line_then_a_spline() -> None:
     path = sf.path3d(
         [
@@ -164,6 +168,10 @@ def test_sweep_along_a_line_then_a_spline() -> None:
     assert sf.volume(solid) > 4 * pi * 10
 
 
+@pytest.mark.kernel_differs(
+    "springrep",
+    "springrep's chord-length cubic through these corners does not loop",
+)
 def test_loft_refuses_a_section_that_crosses_itself() -> None:
     # A cubic through sharp corners overshoots; with a 35 mm rise the band folds over.
     corners = [(-70, 0), (-30, 7), (0, 35), (30, 7), (70, 0), (70, 5)]
@@ -383,6 +391,10 @@ def test_blending_no_edges_says_so(operation: str) -> None:
         getattr(sf, operation)(block, [], **{size: 1})
 
 
+@pytest.mark.kernel_differs(
+    "springrep",
+    "springrep does not name the largest fillet radius that fits",
+)
 def test_a_fillet_too_large_names_the_largest_that_fits() -> None:
     block = sf.box(size_x=10, size_y=10, size_z=10)
     top = max(sf.faces(block), key=lambda face: face.centroid[2])
