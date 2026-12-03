@@ -23,7 +23,7 @@ classifiers = [
 ]
 # The binding implements solidfunc's private _core interface, so the versions move
 # together; the publish workflow checks that this pin matches the version.
-dependencies = ["solidfunc==0.1.3"]
+dependencies = ["solidfunc==0.1.4"]
 
 [project.urls]
 Repository = "https://github.com/DavidMStraub/solidfunc"
