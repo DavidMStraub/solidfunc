@@ -1,85 +1,101 @@
 # Benchmark results
 
-solidfunc bbdcc6c (uncommitted changes), Python 3.14.7, x86_64. A case passes when every measured value is within 1e-06 (relative) of its closed-form answer; the cell gives the worst relative error and the median build time.
+solidfunc 879003b, Python 3.14.7, x86_64.
 
-| Case | Group | solidcore | springrep | occt |
-| --- | --- | --- | --- | --- |
-| box | primitive | ✓ 1e-17 · 2 ms | ✓ 5e-19 | ✓ 2e-16 |
-| cylinder | primitive | ✓ 3e-16 · 6 ms | ✓ 1e-16 | ✓ 3e-16 |
-| sphere | primitive | ✓ 2e-16 · 13 ms | ✓ 2e-16 | ✓ 2e-16 |
-| cone | primitive | ✓ 4e-16 · 7 ms | ✓ 3e-16 | ✓ 6e-17 |
-| frustum | primitive | ✓ 5e-16 · 9 ms | ✓ 5e-16 | ✓ 2e-16 |
-| torus | primitive | ✓ 2e-17 · 19 ms | ✓ 4e-16 | ✓ 4e-16 |
-| extrude_triangle | sketch | ✓ 6e-17 · 8 ms | ✓ 1e-16 | ✓ 1e-16 |
-| extrude_plate_with_hole | sketch | ✓ 2e-16 · 35 ms | ✓ 2e-16 | ✓ 3e-16 · 1 ms |
-| revolve_tube | sketch | ✓ 1e-16 · 11 ms | ✓ 3e-16 | ✓ 4e-16 |
-| revolve_quarter_tube | sketch | ✓ 5e-16 · 4 ms | ✓ 3e-16 | ✓ 1e-14 |
-| revolve_circle_to_torus | sketch | ✓ 1e-16 · 31 ms | ✓ 4e-16 | ✓ 4e-16 |
-| sweep_straight | sketch | ✓ 2e-16 · 25 ms | ✓ 1e-16 | ✓ 3e-16 · 1 ms |
-| sweep_mitred_corner | sketch | ✓ 0e+00 · 15 ms | ✓ 2e-16 · 8 ms | ✓ 0e+00 · 5 ms |
-| loft_pyramid_frustum | sketch | ✓ 5e-16 · 2 ms | ✓ 0e+00 | ✓ 0e+00 · 2 ms |
-| difference_drilled_cube | boolean | ✓ 1e-16 · 24 ms | ✓ 3e-16 · 2 ms | ✓ 2e-16 · 7 ms |
-| difference_cross_drilled_cube | boolean | ✓ 1e-16 · 153 ms | ✓ 6e-18 · 25 ms | ✓ 5e-12 · 78 ms |
-| union_overlapping_boxes | boolean | ✓ 4e-18 · 10 ms | ✓ 2e-16 · 3 ms | ✓ 2e-16 · 8 ms |
-| intersection_hemisphere | boolean | ✓ 3e-17 · 25 ms | ✓ 2e-16 · 1 ms | ✓ 2e-16 · 3 ms |
-| transform_invariance | boolean | ✓ 9e-16 · 6 ms | ✓ 3e-16 | ✓ 3e-16 |
-| difference_empty | boolean | ✓ · 6 ms | ✓ | ✓ · 3 ms |
-| fillet_vertical_edges | finishing | ✓ 1e-16 · 13 ms | ✓ 7e-18 · 1 ms | ✓ 8e-15 · 7 ms |
-| fillet_all_edges | finishing | ✓ 1e-15 · 65 ms | ✓ 1e-15 · 4 ms | ✓ 1e-14 · 14 ms |
-| chamfer_top_edges | finishing | ✓ 0e+00 · 31 ms | ✓ 0e+00 · 2 ms | ✓ 0e+00 · 5 ms |
-| shell_open_top | finishing | ✓ 1e-16 · 68 ms | ✓ 3e-16 · 2 ms | ✓ 4e-16 · 11 ms |
-| shell_closed_void | finishing | ✓ 3e-18 · 69 ms | ✓ 1e-16 | ✓ 9e-16 · 12 ms |
-| fillet_cylinder_rim | harder | ✓ 1e-16 · 51 ms | ✓ 3e-16 · 1 ms | ✓ 5e-16 · 1 ms |
-| chamfer_cylinder_rim | harder | ✓ 5e-08 · 722 ms | ✓ 3e-16 | ✓ 3e-16 · 1 ms |
-| fillet_hole_rim | harder | ✓ 3e-16 · 123 ms | ✓ 0e+00 · 1 ms | ✓ 0e+00 · 4 ms |
-| napkin_ring | harder | ✓ 3e-16 · 31 ms | ✓ 2e-16 · 1 ms | ✓ 5e-15 · 4 ms |
-| coplanar_cut | harder | ✓ 1e-17 · 11 ms | ✓ 2e-16 · 3 ms | ✓ 2e-16 · 5 ms |
-| union_stacked_cubes | harder | ✓ 5e-18 · 9 ms | ✓ 2e-16 · 2 ms | ✓ 2e-16 · 5 ms |
-| tangent_bite | harder | ✓ 2e-16 · 22 ms | ✓ 4e-16 · 2 ms | ✓ 4e-13 · 5 ms |
-| union_100_studs | harder | ✓ 5e-15 · 448 ms | ✓ 5e-15 · 47 ms | ✓ 6e-15 · 76 ms |
-| step_round_trip | exchange | ✓ 1e-16 · 33 ms | ✓ 9e-18 · 4 ms | ✓ 6e-15 · 26 ms |
-| refuse_fillet_too_large | refusal | ✓ refused | ✓ refused | ✓ refused |
-| refuse_shell_too_thick | refusal | ✓ refused | ✓ refused | ✓ refused |
-| refuse_revolve_crossing_axis | refusal | ✓ refused | ✓ refused | ✓ refused |
-| **passed** | | 37/37 | 37/37 | 37/37 |
+**Passed:** solidcore 37/37, springrep 37/37, occt 37/37. A case passes when its volume, area and centroid are all within 1e-06 (relative) of the closed-form answer, or when it is refused as it should be.
+
+## Accuracy
+
+Correct significant digits of the least accurate measured value (15+ is full double precision; 6 is the pass mark).
+
+| Case | solidcore | springrep | occt |
+| --- | ---: | ---: | ---: |
+| box | 15+ | 15+ | 15+ |
+| cylinder | 15+ | 15+ | 15+ |
+| sphere | 15+ | 15+ | 15+ |
+| cone | 15+ | 15+ | 15+ |
+| frustum | 15+ | 15+ | 15+ |
+| torus | 15+ | 15+ | 15+ |
+| extrude_triangle | 15+ | 15+ | 15+ |
+| extrude_plate_with_hole | 15+ | 15+ | 15+ |
+| revolve_tube | 15+ | 15+ | 15+ |
+| revolve_quarter_tube | 15+ | 15+ | 14 |
+| revolve_circle_to_torus | 15+ | 15+ | 15+ |
+| sweep_straight | 15+ | 15+ | 15+ |
+| sweep_mitred_corner | 15+ | 15+ | 15+ |
+| loft_pyramid_frustum | 15+ | 15+ | 15+ |
+| difference_drilled_cube | 15+ | 15+ | 15+ |
+| difference_cross_drilled_cube | 15+ | 15+ | 11 |
+| union_overlapping_boxes | 15+ | 15+ | 15+ |
+| intersection_hemisphere | 15+ | 15+ | 15+ |
+| transform_invariance | 15+ | 15+ | 15+ |
+| difference_empty | ✓ | ✓ | ✓ |
+| fillet_vertical_edges | 15+ | 15+ | 14 |
+| fillet_all_edges | 14 | 14 | 13 |
+| chamfer_top_edges | 15+ | 15+ | 15+ |
+| shell_open_top | 15+ | 15+ | 15+ |
+| shell_closed_void | 15+ | 15+ | 15+ |
+| fillet_cylinder_rim | 15+ | 15+ | 15+ |
+| chamfer_cylinder_rim | 7 | 15+ | 15+ |
+| fillet_hole_rim | 15+ | 15+ | 15+ |
+| napkin_ring | 15+ | 15+ | 14 |
+| coplanar_cut | 15+ | 15+ | 15+ |
+| union_stacked_cubes | 15+ | 15+ | 15+ |
+| tangent_bite | 15+ | 15+ | 12 |
+| union_100_studs | 14 | 14 | 14 |
+| step_round_trip | 15+ | 15+ | 14 |
+| refuse_fillet_too_large | refused | refused | refused |
+| refuse_shell_too_thick | refused | refused | refused |
+| refuse_revolve_crossing_axis | refused | refused | refused |
+
+## Build time
+
+Median of the timed builds, in milliseconds, on this machine.
+
+| Case | solidcore | springrep | occt |
+| --- | ---: | ---: | ---: |
+| box | 2.1 | <1 | <1 |
+| cylinder | 5.5 | <1 | <1 |
+| sphere | 15 | <1 | <1 |
+| cone | 8.6 | <1 | <1 |
+| frustum | 9.8 | <1 | <1 |
+| torus | 21 | <1 | <1 |
+| extrude_triangle | 12 | <1 | <1 |
+| extrude_plate_with_hole | 37 | <1 | <1 |
+| revolve_tube | 15 | <1 | <1 |
+| revolve_quarter_tube | 4.1 | <1 | <1 |
+| revolve_circle_to_torus | 32 | <1 | <1 |
+| sweep_straight | 17 | <1 | <1 |
+| sweep_mitred_corner | 22 | 7.1 | 6.9 |
+| loft_pyramid_frustum | 2.2 | <1 | 2.9 |
+| difference_drilled_cube | 18 | 1.3 | 6.6 |
+| difference_cross_drilled_cube | 148 | 25 | 77 |
+| union_overlapping_boxes | 10 | 3.2 | 7.9 |
+| intersection_hemisphere | 21 | <1 | 2.9 |
+| transform_invariance | 6.6 | <1 | <1 |
+| difference_empty | 7.7 | <1 | 2.9 |
+| fillet_vertical_edges | 14 | <1 | 7.2 |
+| fillet_all_edges | 61 | 3.7 | 14 |
+| chamfer_top_edges | 28 | 1.6 | 5.0 |
+| shell_open_top | 67 | 1.4 | 9.9 |
+| shell_closed_void | 62 | <1 | 11 |
+| fillet_cylinder_rim | 46 | <1 | 1.2 |
+| chamfer_cylinder_rim | 659 | <1 | 1.1 |
+| fillet_hole_rim | 88 | <1 | 3.7 |
+| napkin_ring | 30 | 1.2 | 3.3 |
+| coplanar_cut | 10 | 2.7 | 4.5 |
+| union_stacked_cubes | 12 | 1.6 | 4.9 |
+| tangent_bite | 26 | 1.4 | 4.6 |
+| union_100_studs | 406 | 44 | 72 |
+| step_round_trip | 38 | 3.6 | 22 |
+| **total** | **1961** | **103** | **276** |
 
 ## Face counts
 
-How each kernel splits the boundary into faces; **bold** differs from the count expected of a kernel that merges what it can.
+Where a kernel splits the boundary differently from the expected count (a kernel that merges what it can) or from another kernel. Every other case has the expected count on every kernel.
 
 | Case | expected | solidcore | springrep | occt |
-| --- | --- | --- | --- | --- |
-| box | 6 | 6 | 6 | 6 |
-| cylinder | 3 | 3 | 3 | 3 |
-| sphere | 1 | 1 | 1 | 1 |
-| cone | 2 | 2 | 2 | 2 |
-| frustum | 3 | 3 | 3 | 3 |
-| torus | 1 | 1 | 1 | 1 |
-| extrude_triangle | 5 | 5 | 5 | 5 |
-| extrude_plate_with_hole | 7 | **8** | 7 | 7 |
-| revolve_tube | 4 | 4 | 4 | 4 |
-| revolve_quarter_tube | 6 | 6 | 6 | 6 |
-| revolve_circle_to_torus |  | 1 | 1 | 1 |
-| sweep_straight |  | 3 | 3 | 3 |
+| --- | ---: | ---: | ---: | ---: |
+| extrude_plate_with_hole | 7 | 8 | 7 | 7 |
 | sweep_mitred_corner |  | 10 | 8 | 10 |
-| loft_pyramid_frustum | 6 | 6 | 6 | 6 |
-| difference_drilled_cube | 7 | 7 | 7 | 7 |
-| difference_cross_drilled_cube |  | 12 | 12 | 12 |
-| union_overlapping_boxes | 6 | 6 | 6 | 6 |
-| intersection_hemisphere | 2 | 2 | 2 | 2 |
-| transform_invariance | 6 | 6 | 6 | 6 |
-| difference_empty |  |  |  |  |
-| fillet_vertical_edges | 10 | 10 | 10 | 10 |
-| fillet_all_edges | 26 | 26 | 26 | 26 |
-| chamfer_top_edges | 10 | 10 | 10 | 10 |
-| shell_open_top | 11 | 11 | 11 | 11 |
-| shell_closed_void | 12 | 12 | 12 | 12 |
-| fillet_cylinder_rim | 4 | 4 | 4 | 4 |
-| chamfer_cylinder_rim | 4 | 4 | 4 | 4 |
-| fillet_hole_rim | 8 | **10** | 8 | 8 |
-| napkin_ring | 2 | 2 | 2 | 2 |
-| coplanar_cut | 6 | 6 | 6 | 6 |
-| union_stacked_cubes | 6 | 6 | 6 | 6 |
-| tangent_bite | 6 | 6 | 6 | 6 |
-| union_100_studs | 206 | 206 | 206 | 206 |
-| step_round_trip | 10 | 10 | 10 | 10 |
+| fillet_hole_rim | 8 | 10 | 8 | 8 |
