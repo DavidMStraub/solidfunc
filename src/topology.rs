@@ -98,6 +98,7 @@ fn face_kind(surface: &Surface) -> &'static str {
         Surface::Spline { .. } | Surface::RationalSpline { .. } => "spline",
         Surface::PlacedRevolution { .. } => "revolution",
         Surface::Blend { .. } => "blend",
+        Surface::Sweep { .. } => "sweep",
     }
 }
 
@@ -450,7 +451,23 @@ fn finish_edges(
         )?;
         Ok(Shape { body })
     })
-    .map_err(|error| kernel_error(operation, error))
+    .map_err(|error| match error {
+        // solidcore names the size it builds at (or its estimate of the largest that fits);
+        // say it in solidfunc's words, under the argument's name, so a kernel rewording its
+        // message does not change ours.
+        solidcore_ops::Error::TooLarge { size: largest, .. } if largest > 0.0 => {
+            let argument = match kind {
+                Blend::Round => "radius",
+                _ => "distance",
+            };
+            KernelError::new_err(format!(
+                "{operation}: a {argument} of {} is too large; the largest {argument} that fits is {}",
+                repr_number(size),
+                repr_number(largest)
+            ))
+        }
+        error => kernel_error(operation, error),
+    })
 }
 
 #[pyfunction]
@@ -514,10 +531,12 @@ fn _shell(
         Ok(Shape { body })
     })
     .map_err(|error| match error {
-        solidcore_ops::Error::NoRoom => KernelError::new_err(format!(
-            "shell: a {} mm wall leaves no cavity inside the shape; use a thinner wall",
-            repr_number(thickness.abs())
-        )),
+        solidcore_ops::Error::NoRoom | solidcore_ops::Error::WallLeavesNoRoom { .. } => {
+            KernelError::new_err(format!(
+                "shell: a {} mm wall leaves no cavity inside the shape; use a thinner wall",
+                repr_number(thickness.abs())
+            ))
+        }
         error => kernel_error("shell", error),
     })
 }
