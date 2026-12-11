@@ -20,5 +20,6 @@ FaceKind: TypeAlias = Literal[
     "spline",
     "revolution",
     "blend",
+    "sweep",
 ]
 """How a face's surface is stored."""

@@ -113,7 +113,7 @@ for the edges parallel to Z.
 
 | Attribute | Value |
 | --- | --- |
-| `Face.kind` | `FaceKind`: `"plane"`, `"cylinder"`, `"cone"`, `"sphere"`, `"torus"`, `"spline"`, `"revolution"`, or `"blend"`. A round on a straight edge is a `"cylinder"`; the corner of three rounds is a `"sphere"`. Surfaces from `revolve`, `loft`, and `sweep` are often stored as `"spline"`. |
+| `Face.kind` | `FaceKind`: `"plane"`, `"cylinder"`, `"cone"`, `"sphere"`, `"torus"`, `"spline"`, `"revolution"`, `"blend"`, or `"sweep"`. A round on a straight edge is a `"cylinder"`; the corner of three rounds is a `"sphere"`. Surfaces from `revolve`, `loft`, and `sweep` are often stored as `"spline"`. |
 | `Face.area` | Area in square millimetres. |
 | `Face.centroid` | Area centroid. |
 | `Face.planar_normal` | Outward unit normal of a planar face, else `None`. |
