@@ -95,7 +95,7 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
-files = ["python/solidfunc", "examples"]
+files = ["python/solidfunc", "examples", "bench"]
 # The OCCT backend runs on Python 3.12 and later only, like nanocct, so CI checks it
 # on its own: mypy --python-version 3.12 python/solidfunc/_core_occt/*.py
 exclude = ["python/solidfunc/_core_occt/"]

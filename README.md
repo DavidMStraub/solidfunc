@@ -175,6 +175,9 @@ uv run --no-sync python examples/hello_world.py
 ```
 
 `examples/render_gallery.py` regenerates the gallery images.
+`bench/run.py` builds 37 cases whose volume, area and centroid are known in
+closed form on each installed kernel and writes the comparison to
+[`bench/results.md`](bench/results.md).
 
 ## Citing
 
