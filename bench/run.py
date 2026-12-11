@@ -6,7 +6,8 @@
 
 ``SOLIDFUNC_KERNEL`` is read when solidfunc is imported, so each kernel runs in a
 process of its own. The results go to ``bench/results.json`` and a Markdown
-summary to ``bench/results.md``; commit them to see what a kernel update moves.
+summary (accuracy, build times, face counts) to ``bench/results.md``;
+commit them to see what a kernel update moves.
 Times are wall-clock medians on this machine, for comparing kernels with each
 other, not across machines.
 """
@@ -22,7 +23,7 @@ import subprocess
 import sys
 import time
 from dataclasses import asdict, dataclass
-from math import dist
+from math import dist, floor, log10
 from pathlib import Path
 from typing import Any
 
@@ -144,29 +145,48 @@ def _git(*args: str) -> str:
     return done.stdout.strip()
 
 
-def _cell(result: dict[str, Any] | None) -> str:
+def _worst(result: dict[str, Any]) -> float | None:
+    errors = [result[key] for key in ("volume_error", "area_error", "centroid_error")]
+    return max((e for e in errors if e is not None), default=None)
+
+
+def _digits(result: dict[str, Any] | None) -> str:
+    """Correct significant digits of the worst measured value, or the outcome."""
     if result is None:
         return "–"
     status = result["status"]
     if status == "error":
         return "error"
-    errors = [result[key] for key in ("volume_error", "area_error", "centroid_error")]
-    worst = max((e for e in errors if e is not None), default=None)
-    mark = "✓" if status == "pass" else "✗"
-    detail = "" if worst is None else f" {worst:.0e}"
-    if result["group"] == "refusal" and status == "pass":
-        detail = " refused"
-    time_ms = result["time_ms"]
-    timing = f" · {time_ms:.0f} ms" if time_ms is not None and time_ms >= 0.5 else ""
-    return f"{mark}{detail}{timing}"
+    if result["group"] == "refusal":
+        return "refused" if status == "pass" else "✗ built"
+    worst = _worst(result)
+    if worst is None:
+        text = "✓"
+    elif worst < 1e-15:
+        text = "15+"
+    else:
+        text = str(floor(-log10(worst)))
+    return text if status == "pass" else f"✗ {text}"
 
 
-def _faces(result: dict[str, Any] | None) -> str:
-    if result is None or result["faces"] is None:
+def _ms(result: dict[str, Any] | None) -> str:
+    if result is None or result["time_ms"] is None:
         return ""
-    if result["faces_expected"] in (None, result["faces"]):
-        return str(result["faces"])
-    return f"**{result['faces']}**"
+    time_ms: float = result["time_ms"]
+    if time_ms < 1:
+        return "<1"
+    return f"{time_ms:.1f}" if time_ms < 10 else f"{time_ms:.0f}"
+
+
+def _table(
+    header: list[str], rows: list[list[str]], numeric_from: int = 1
+) -> list[str]:
+    align = ["---" if i < numeric_from else "---:" for i in range(len(header))]
+    return [
+        "| " + " | ".join(header) + " |",
+        "| " + " | ".join(align) + " |",
+        *("| " + " | ".join(row) + " |" for row in rows),
+    ]
 
 
 def _markdown(runs: dict[str, list[dict[str, Any]]], tolerance: float) -> str:
@@ -176,45 +196,70 @@ def _markdown(runs: dict[str, list[dict[str, Any]]], tolerance: float) -> str:
     groups = {r["case"]: r["group"] for rs in runs.values() for r in rs}
     expected = {r["case"]: r["faces_expected"] for rs in runs.values() for r in rs}
 
+    def row(name: str) -> list[dict[str, Any] | None]:
+        return [by_kernel[k].get(name) for k in kernels]
+
+    passed = ", ".join(
+        f"{k} {sum(r['status'] == 'pass' for r in runs[k])}/{len(runs[k])}"
+        for k in kernels
+    )
+    dirty = " (uncommitted changes)" if _git("status", "--porcelain") else ""
     lines = [
         "# Benchmark results",
         "",
-        f"solidfunc {_git('rev-parse', '--short', 'HEAD')}"
-        f"{' (uncommitted changes)' if _git('status', '--porcelain') else ''},"
-        f" Python {platform.python_version()}, {platform.machine()}."
-        f" A case passes when every measured value is within {tolerance:.0e}"
-        " (relative) of its closed-form answer; the cell gives the worst relative"
-        " error and the median build time.",
+        f"solidfunc {_git('rev-parse', '--short', 'HEAD')}{dirty},"
+        f" Python {platform.python_version()}, {platform.machine()}.",
         "",
-        "| Case | Group | " + " | ".join(kernels) + " |",
-        "| --- | --- | " + " | ".join("---" for _ in kernels) + " |",
+        f"**Passed:** {passed}. A case passes when its volume, area and centroid"
+        f" are all within {tolerance:.0e} (relative) of the closed-form answer,"
+        " or when it is refused as it should be.",
+        "",
+        "## Accuracy",
+        "",
+        "Correct significant digits of the least accurate measured value"
+        " (15+ is full double precision; 6 is the pass mark).",
+        "",
+        *_table(
+            ["Case", *kernels],
+            [[name, *(_digits(r) for r in row(name))] for name in names],
+        ),
+        "",
+        "## Build time",
+        "",
+        "Median of the timed builds, in milliseconds, on this machine.",
+        "",
     ]
-    for name in names:
-        cells = [_cell(by_kernel[k].get(name)) for k in kernels]
-        lines.append(f"| {name} | {groups[name]} | " + " | ".join(cells) + " |")
-
-    totals = []
-    for k in kernels:
-        passed = sum(r["status"] == "pass" for r in runs[k])
-        totals.append(f"{passed}/{len(runs[k])}")
-    lines.append("| **passed** | | " + " | ".join(totals) + " |")
-
-    lines += [
-        "",
-        "## Face counts",
-        "",
-        "How each kernel splits the boundary into faces; **bold** differs from the"
-        " count expected of a kernel that merges what it can.",
-        "",
-        "| Case | expected | " + " | ".join(kernels) + " |",
-        "| --- | --- | " + " | ".join("---" for _ in kernels) + " |",
+    timed = [name for name in names if groups[name] != "refusal"]
+    totals = [
+        f"**{sum(r['time_ms'] or 0 for r in runs[k] if r['group'] != 'refusal'):.0f}**"
+        for k in kernels
     ]
-    for name in names:
-        if expected[name] is None and groups[name] == "refusal":
-            continue
-        cells = [_faces(by_kernel[k].get(name)) for k in kernels]
-        want = "" if expected[name] is None else str(expected[name])
-        lines.append(f"| {name} | {want} | " + " | ".join(cells) + " |")
+    lines += _table(
+        ["Case", *kernels],
+        [[name, *(_ms(r) for r in row(name))] for name in timed]
+        + [["**total**", *totals]],
+    )
+
+    differing = []
+    for name in timed:
+        counts = [r["faces"] if r else None for r in row(name)]
+        known = [c for c in counts if c is not None]
+        if known and (len(set(known)) > 1 or expected[name] not in (None, known[0])):
+            want = "" if expected[name] is None else str(expected[name])
+            differing.append(
+                [name, want, *("" if c is None else str(c) for c in counts)]
+            )
+    lines += ["", "## Face counts", ""]
+    if differing:
+        lines += [
+            "Where a kernel splits the boundary differently from the expected count"
+            " (a kernel that merges what it can) or from another kernel. Every other"
+            " case has the expected count on every kernel.",
+            "",
+            *_table(["Case", "expected", *kernels], differing, numeric_from=1),
+        ]
+    else:
+        lines.append("Every case has the expected count on every kernel.")
 
     problems = [
         f"- **{k}**, {r['case']}: {r['message']}"
