@@ -51,7 +51,7 @@ Marked `kernel_differs("occt", ...)`, expected to fail on OCCT only:
 | `test_a_fillet_too_large_names_the_largest_that_fits` | OCCT's error does not name the largest radius that fits |
 | `test_step_file_and_input_preservation` | OCCT's STEP writer puts the part name on the product, not on `MANIFOLD_SOLID_BREP` |
 
-The other 186 tests pass, in about 1.5 s, against 85 s on SolidCore. Two of them fail
+The other 186 tests pass. Two of them fail
 on springrep: OCCT sweeps along a path of a line and a spline, which springrep cannot,
 and the binding refuses a loft section that crosses itself because it fits
 `spline3d` as SolidCore does, so the section loops as it does there.

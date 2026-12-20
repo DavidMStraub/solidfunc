@@ -1,11 +1,12 @@
 cff-version: 1.2.0
 message: "If you use solidfunc in your work, please cite it as below."
 type: software
-title: "solidfunc: a typed, functional Python CAD API on the SolidCore kernel"
+title: "solidfunc: a typed, functional Python CAD API on interchangeable B-rep kernels"
 abstract: >-
   An experiment in how much parametric code-based CAD depends on its geometry
-  kernel: a typed, functional Python API built on SolidCore, a B-rep kernel
-  written in Rust, instead of OpenCascade.
+  kernel: one typed, functional Python API that runs on three B-rep kernels,
+  SolidCore (the default) and springrep, both written in Rust, and Open CASCADE
+  Technology (OCCT).
 authors:
   - family-names: Straub
     given-names: David M.

@@ -113,7 +113,7 @@ for the edges parallel to Z.
 
 | Attribute | Value |
 | --- | --- |
-| `Face.kind` | `FaceKind`: `"plane"`, `"cylinder"`, `"cone"`, `"sphere"`, `"torus"`, `"spline"`, `"revolution"`, `"blend"`, or `"sweep"`. A round on a straight edge is a `"cylinder"`; the corner of three rounds is a `"sphere"`. Surfaces from `revolve`, `loft`, and `sweep` are often stored as `"spline"`. |
+| `Face.kind` | `FaceKind`: `"plane"`, `"cylinder"`, `"cone"`, `"sphere"`, `"torus"`, `"spline"`, `"revolution"`, `"blend"`, or `"sweep"`. A round on a straight edge is a `"cylinder"`; the corner of three rounds is a `"sphere"`. How a surface is stored depends on the kernel: on SolidCore, surfaces from `loft` and `sweep` are often `"spline"`, even where another kernel stores a cylinder. |
 | `Face.area` | Area in square millimetres. |
 | `Face.centroid` | Area centroid. |
 | `Face.planar_normal` | Outward unit normal of a planar face, else `None`. |
@@ -162,8 +162,8 @@ protocol themselves:
   provide STEP.
 - Tools that support the protocol, such as viewers or meshers, accept a
   solidfunc `Shape` directly. Under the hood they receive the same STEP
-  text that `export_step` writes. SolidCore isn't OpenCASCADE, so STEP is
-  the only format solidfunc can provide.
+  text that `export_step` writes. STEP is the only format solidfunc provides,
+  on every kernel.
 
 Invalid argument values can raise `ValueError`. The operators `-` and `&`
 raise `EmptyResultError`, a `ValueError` subclass, when their result would be
@@ -176,7 +176,7 @@ propagate as `OSError` subclasses.
 
 | Signature | Behavior |
 | --- | --- |
-| `tessellate(shape: Shape, /, *, chord_tolerance: float \| None = None) -> Mesh` | Uses SolidCore to approximate a shape with triangles and CAD outlines. Chord tolerance is a positive target deviation in millimetres and defaults to a value based on the shape's size. |
+| `tessellate(shape: Shape, /, *, chord_tolerance: float \| None = None) -> Mesh` | Uses the kernel to approximate a shape with triangles and CAD outlines. Chord tolerance is a positive target deviation in millimetres and defaults to a value based on the shape's size. |
 | `solidfunc.view.show(shape: Shape, /, *, chord_tolerance: float \| None = None, screenshot: str \| PathLike[str] \| None = None, jupyter_backend: str = "static") -> None` | Uses optional PyVista to display a part or save a PNG. In Jupyter the default is static. Install `pyvista[jupyter]` for the interactive `"client"` backend. |
 
 A `Shape` that ends a notebook cell displays itself through

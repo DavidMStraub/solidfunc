@@ -2,9 +2,8 @@
 
 See https://github.com/DavidMStraub/cad-interface. A consumer calls
 ``obj.__cad_interface__(accept=[...])`` with the formats it reads, most
-preferred first. SolidCore is not OpenCASCADE, so solidfunc can neither
-offer nor read the in-memory ``"ocp"`` shape or OCCT's BREP formats, only
-STEP.
+preferred first. solidfunc offers and reads only STEP, on every kernel, not
+the in-memory ``"ocp"`` shape or OCCT's BREP formats.
 
 - As a producer, ``Shape.__cad_interface__`` returns the shape as STEP.
 - As a consumer, ``import_shape`` reads any object that offers STEP.

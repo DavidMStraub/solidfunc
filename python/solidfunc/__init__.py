@@ -1,4 +1,4 @@
-"""An experimental functional Python API for SolidCore.
+"""An experimental functional Python CAD API on interchangeable B-rep kernels.
 
 Lengths are in millimetres; volumes are in cubic millimetres. Geometry is
 opaque and operations leave their inputs unchanged.

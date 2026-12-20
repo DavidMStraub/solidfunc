@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "solidfunc"
 dynamic = ["version"]
-description = "Typed, functional Python CAD on SolidCore, a Rust B-rep kernel: an experiment in kernel dependence."
+description = "Typed, functional Python CAD on interchangeable B-rep kernels: SolidCore, springrep and OCCT."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -20,6 +20,9 @@ keywords = [
     "step",
     "geometry",
     "solidcore",
+    "springrep",
+    "occt",
+    "opencascade",
     "functional",
 ]
 classifiers = [

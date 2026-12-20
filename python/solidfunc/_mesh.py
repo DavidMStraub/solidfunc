@@ -24,11 +24,11 @@ class Mesh:
 
 
 def tessellate(shape: Shape, /, *, chord_tolerance: float | None = None) -> Mesh:
-    """Approximate a shape for display using SolidCore.
+    """Approximate a shape for display with triangles.
 
     ``chord_tolerance`` is a positive, finite target deviation from the
     exact geometry in millimetres. The default scales with the bounding
-    box diagonal. SolidCore also applies angular and resolution limits.
+    box diagonal. The kernel may apply further limits.
     The result contains separate triangle and CAD edge geometry.
     """
     if chord_tolerance is not None:

@@ -11,11 +11,16 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/DavidMStraub/solidfunc/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24395927.svg)](https://doi.org/10.5281/zenodo.24395927)
 
-solidfunc is a typed, functional Python library for code-based CAD, built on
-[SolidCore](https://github.com/tangency-labs/solidcore), a B-rep geometry
-kernel written in Rust. You build solids from primitives and planar profiles,
-place and combine them, select faces and edges, round and chamfer edges, and
-export STEP files for use in other CAD tools.
+solidfunc is a typed, functional Python library for code-based CAD. You build
+solids from primitives and planar profiles, place and combine them, select
+faces and edges, round and chamfer edges, and export STEP files for use in
+other CAD tools.
+
+The same code runs on three interchangeable B-rep geometry kernels:
+[SolidCore](https://github.com/tangency-labs/solidcore), the default, and,
+experimentally, [springrep](https://github.com/springcraft-ai/springrep) and
+[OCCT](https://github.com/Open-Cascade-SAS/OCCT). See
+[Kernels](https://github.com/DavidMStraub/solidfunc#kernels).
 
 ## Install
 
@@ -52,6 +57,33 @@ are in millimetres and angles in degrees. Selection is plain Python over
 typed face and edge data. See the
 [API reference](https://github.com/DavidMStraub/solidfunc/blob/main/API.md)
 for signatures and conventions.
+
+## Kernels
+
+The same API runs on three B-rep kernels. SolidCore is the default and comes
+with the package. The other two are experimental backends for comparison:
+
+| Kernel | Written in | Install | `SOLIDFUNC_KERNEL` |
+| --- | --- | --- | --- |
+| [SolidCore](https://github.com/tangency-labs/solidcore) | Rust | included | `solidcore` (default) |
+| [springrep](https://github.com/springcraft-ai/springrep) | Rust | `pip install solidfunc-springrep` | `springrep` |
+| [OCCT](https://github.com/Open-Cascade-SAS/OCCT), through [nanocct](https://github.com/build123d/nanocct) | C++ | `pip install 'solidfunc[occt]'`, on Python 3.12 or later | `occt` |
+
+Set the environment variable to run a script on another kernel, unchanged:
+
+```sh
+SOLIDFUNC_KERNEL=springrep python my_part.py
+```
+
+A [benchmark](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
+of 37 small cases checks the kernels against answers known in closed form.
+All three pass every case; the results also list accuracy and build times.
+
+The backends' READMEs,
+[springrep](https://github.com/DavidMStraub/solidfunc/tree/main/backends/springrep)
+and
+[OCCT](https://github.com/DavidMStraub/solidfunc/tree/main/python/solidfunc/_core_occt),
+list the tests that differ on each and what each binding has to bridge.
 
 ## Gallery
 
@@ -91,14 +123,17 @@ and pass `jupyter_backend="client"`.
 
 The best-known open-source code-CAD libraries for Python,
 [CadQuery](https://github.com/CadQuery/cadquery) and
-[build123d](https://github.com/gumyr/build123d), are built on the
+[build123d](https://github.com/build123d/build123d), are built on the
 [OpenCascade Technology (OCCT)](https://github.com/Open-Cascade-SAS/OCCT)
-kernel. SolidCore started as a Rust port of SMLib, the NURBS B-rep kernel
-that NVIDIA published as part of
+kernel. solidfunc asks how much of a parametric code-CAD API depends on its
+kernel, and which of its ideas are properties of OCCT rather than of code-CAD
+in general.
+
+It was first built on SolidCore, which started as a Rust port of SMLib, the
+NURBS B-rep kernel that NVIDIA published as part of
 [USD BRep](https://github.com/NVIDIA-Omniverse/usd-brep), and has diverged
-from it since. solidfunc asks how much of a parametric code-CAD API depends
-on its kernel, and which of its ideas are properties of OCCT rather than of
-code-CAD in general.
+from it since. Running the same API on springrep and on OCCT itself then shows
+which parts of it hold on every kernel and which don't.
 
 ### Scope
 
@@ -124,39 +159,20 @@ version, such as 0.2, can change the API.
   regions), not from OCCT's topological edges and wires. solidfunc's
   `Curve2D`, `Path2D`, and `Profile` mirror those records, and topology
   (`Face`, `Edge`, `Vertex`) only exists inside a solid.
-- SolidCore stores a round on a straight edge as a cone with a zero
-  half-angle, and `revolve` produces B-spline surfaces even for a cone or a
-  sphere. solidfunc reports the first as a cylinder and documents the
-  second, so selection by surface type depends on how the kernel stores
-  surfaces.
+- Selection by surface type depends on how the kernel stores surfaces.
+  SolidCore stores a round on a straight edge as a cone with a zero
+  half-angle, which solidfunc reports as a cylinder. The walls of a swept
+  pipe are B-splines on SolidCore, but cylinders on springrep and OCCT.
 - SolidCore's booleans consume their operands, so solidfunc copies its
   inputs to keep every value unchanged.
 - SolidCore unites many bodies in one call, which became `union(*shapes)`.
-- Run on springrep and OCCT (see below), the examples build the same solids,
-  with the same volumes and faces; only a smooth loft differs slightly, since
-  each kernel fits it its own way. The contract bends at the edges: only
-  SolidCore names the largest fillet radius that fits, springrep and OCCT
-  name the STEP product rather than the solid, and OCCT pads the bounds of
-  some curved surfaces, such as a torus, by its 1e-7 mm tolerance.
-
-### Other kernels
-
-The same API also runs on two other kernels, as experimental backends for
-comparing them: [springrep](https://github.com/springcraft-ai/springrep), another
-B-rep kernel in Rust, and OCCT, the kernel of CadQuery and build123d, through
-[nanocct](https://github.com/build123d/nanocct)'s Python bindings.
-
-```sh
-pip install solidfunc-springrep              # springrep
-pip install 'solidfunc[occt]'                # OCCT, on Python 3.12 or later
-SOLIDFUNC_KERNEL=springrep python my_part.py # or SOLIDFUNC_KERNEL=occt
-```
-
-The backends' READMEs,
-[springrep](https://github.com/DavidMStraub/solidfunc/tree/main/backends/springrep)
-and
-[OCCT](https://github.com/DavidMStraub/solidfunc/tree/main/python/solidfunc/_core_occt),
-list the tests that differ on each and what each binding has to bridge.
+- The examples build on all three kernels with the same volumes, except for
+  the duct: each kernel fits its smooth loft its own way, so the volumes differ
+  by about 0.03%. How a solid is split into faces can also differ.
+- The contract bends at the edges: only SolidCore names the largest fillet
+  radius that fits, springrep and OCCT name the STEP product rather than the
+  solid, and OCCT pads the bounds of some curved surfaces, such as a torus, by
+  its 1e-7 mm tolerance.
 
 ## Development
 
@@ -177,7 +193,7 @@ uv run --no-sync python examples/hello_world.py
 `examples/render_gallery.py` regenerates the gallery images.
 `bench/run.py` builds 37 cases whose volume, area and centroid are known in
 closed form on each installed kernel and writes the comparison to
-[`bench/results.md`](bench/results.md).
+[`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md).
 
 ## Citing
 
@@ -189,5 +205,6 @@ repository" button gives the reference from
 
 solidfunc is MIT licensed. SolidCore and the SMLib code it derives from
 ([USD BRep](https://github.com/NVIDIA-Omniverse/usd-brep)) are Apache-2.0
-licensed. The distribution includes the corresponding upstream notices.
+licensed. The distribution includes the corresponding upstream notices. The
+other kernels are installed separately, under their own licenses.
 solidfunc is not affiliated with or endorsed by NVIDIA.
