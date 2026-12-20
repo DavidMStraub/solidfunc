@@ -1,6 +1,6 @@
 [package]
 name = "solidfunc"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2021"
 rust-version = "1.96"
 description = "Typed, functional Python CAD on interchangeable B-rep kernels: SolidCore, springrep and OCCT."
