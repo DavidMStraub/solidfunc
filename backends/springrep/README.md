@@ -1,7 +1,7 @@
 # springrep backend (experimental)
 
 The same private `_core` interface as solidfunc's SolidCore extension, implemented on
-[springrep](https://github.com/springcraft-ai/springrep) 2.1.1, a B-rep kernel in safe
+[springrep](https://github.com/springcraft-ai/springrep) 2.5.0, a B-rep kernel in safe
 Rust. The Python package runs unchanged on either kernel. The point is the comparison:
 where the shared API holds on both, and where it bends.
 

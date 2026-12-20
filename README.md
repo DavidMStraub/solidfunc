@@ -144,7 +144,7 @@ version, such as 0.2, can change the API.
 The same API also runs on two other kernels, as experimental backends for
 comparing them: [springrep](https://github.com/springcraft-ai/springrep), another
 B-rep kernel in Rust, and OCCT, the kernel of CadQuery and build123d, through
-[nanocct](https://github.com/bernhard-42/nanocct)'s Python bindings.
+[nanocct](https://github.com/build123d/nanocct)'s Python bindings.
 
 ```sh
 pip install solidfunc-springrep              # springrep

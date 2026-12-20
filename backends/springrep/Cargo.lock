@@ -111,9 +111,9 @@ dependencies = [
 
 [[package]]
 name = "springrep"
-version = "2.1.1"
+version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d98512bda12f6906c70d8ed2e6dcac87b7b2856aacd40d54d3e0ef39d11abbfc"
+checksum = "2bd336b555b494e44913ecdaddd6baa9c6f81b3a50f9b816ba9078ebdaf7c83f"
 
 [[package]]
 name = "syn"

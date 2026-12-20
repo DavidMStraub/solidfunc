@@ -3,7 +3,7 @@
 The same private `_core` interface as solidfunc's SolidCore extension, implemented in
 Python on [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) 8.0.2,
 the kernel of CadQuery and build123d, through
-[nanocct](https://github.com/bernhard-42/nanocct) 8.0.2.1. The Python package runs
+[nanocct](https://github.com/build123d/nanocct) 8.0.2.2. The Python package runs
 unchanged on it. The point is the comparison: where the shared API holds on OCCT, and
 where it bends.
 

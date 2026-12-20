@@ -44,7 +44,7 @@ classifiers = [
 
 [project.optional-dependencies]
 # Experimental: SOLIDFUNC_KERNEL=occt runs solidfunc on OCCT. nanocct needs Python 3.12.
-occt = ["nanocct==8.0.2.1; python_version >= '3.12'"]
+occt = ["nanocct==8.0.2.2; python_version >= '3.12'"]
 
 [project.urls]
 Repository = "https://github.com/DavidMStraub/solidfunc"
