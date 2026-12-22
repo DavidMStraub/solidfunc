@@ -545,7 +545,7 @@ source = "git+https://github.com/tangency-labs/solidcore?rev=c78570db7790733ef90
 
 [[package]]
 name = "solidfunc"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "pyo3",
  "solidcore",
