@@ -631,37 +631,89 @@ def _spline_curve(form: _Spline, plane: Plane | None) -> Curve:
 
 @overload
 def spline(
-    points: Iterable[Point2D], /, *, closed: bool = False, plane: Plane | None = None
+    points: Iterable[Point2D],
+    /,
+    *,
+    closed: bool = False,
+    start_tangent: Point2D | None = None,
+    end_tangent: Point2D | None = None,
+    plane: Plane | None = None,
 ) -> Curve: ...
 @overload
-def spline(points: Iterable[Point3D], /, *, closed: bool = False) -> Curve: ...
+def spline(
+    points: Iterable[Point3D],
+    /,
+    *,
+    closed: bool = False,
+    start_tangent: Point3D | None = None,
+    end_tangent: Point3D | None = None,
+) -> Curve: ...
 def spline(
     points: Iterable[Sequence[float]],
     /,
     *,
     closed: bool = False,
+    start_tangent: Sequence[float] | None = None,
+    end_tangent: Sequence[float] | None = None,
     plane: Plane | None = None,
 ) -> Curve:
     """Return a smooth curve through the given points, in order.
 
-    Supply at least three finite points: (x, y) on ``plane`` (world XY by
-    default) or world (x, y, z). The curve passes through every one. It is
-    an interpolating cubic B-spline, or a parabola through three points.
-    Use ``bezier`` to shape a curve by control points instead. With
-    ``closed`` it returns to the first point and is smooth there too, so it
-    makes a whole outline; repeating the first point at the end is then
-    optional. Without ``closed``, repeating it gives a closed curve with a
-    corner. Splines can overshoot at sharp turns: join straight segments and
-    splines with ``path`` where an outline has corners.
+    Supply finite points: (x, y) on ``plane`` (world XY by default) or world
+    (x, y, z). The curve passes through every one. It is an interpolating
+    cubic B-spline, or a parabola through three points. Use ``bezier`` to
+    shape a curve by control points instead.
+
+    ``start_tangent`` and ``end_tangent`` are directions, given like the
+    points, in which the curve leaves the first point and arrives at the
+    last; only their direction counts. Use them to join a spline smoothly to
+    a line or an arc. Without either, supply at least three points; with
+    one, two are enough.
+
+    With ``closed`` the curve returns to the first point and is smooth there
+    too, so it makes a whole outline; repeating the first point at the end
+    is then optional. Without ``closed``, repeating it gives a closed curve
+    with a corner. Splines can overshoot at sharp turns: join straight
+    segments and splines with ``path`` where an outline has corners.
     """
     vertices, on = _points("spline", points, plane)
-    if closed and len(vertices) > 1 and vertices[0] == vertices[-1]:
-        vertices.pop()
-    _check_vertices("spline", vertices, 3)
-    degree, knots, poles = (_splines.closed_through if closed else _splines.through)(
-        vertices
-    )
+    tangents = [_direction(vertices, t) for t in (start_tangent, end_tangent)]
+    if closed:
+        if any(tangents):
+            raise ValueError(
+                "a closed spline is smooth where it closes; give no tangents"
+            )
+        if len(vertices) > 1 and vertices[0] == vertices[-1]:
+            vertices.pop()
+        _check_vertices("spline", vertices, 3)
+        degree, knots, poles = _splines.closed_through(vertices)
+    else:
+        _check_vertices("spline", vertices, 2 if any(tangents) else 3)
+        # Leaving at the speed of the chord-length parameter: the polygon's length.
+        length = sum(map(dist, vertices, vertices[1:]))
+        start, end = (
+            None if t is None else tuple(c * length for c in t) for t in tangents
+        )
+        degree, knots, poles = _splines.through(vertices, start, end)
     return _spline_curve(_Spline("spline", degree, tuple(knots), tuple(poles)), on)
+
+
+def _direction(
+    points: Sequence[_Vector], tangent: Sequence[float] | None
+) -> _Vector | None:
+    """A tangent as a unit vector with the points' dimension, or ``None``."""
+    if tangent is None:
+        return None
+    vector = tuple(map(float, tangent))
+    if points and len(vector) != len(points[0]):
+        raise ValueError(
+            "spline tangents are given like its points: (x, y) on the plane or "
+            "(x, y, z) in the world"
+        )
+    size = hypot(*vector)
+    if not isfinite(size) or size == 0:
+        raise ValueError("spline tangents must be finite and nonzero")
+    return tuple(c / size for c in vector)
 
 
 def path(pieces: Iterable[Curve | Path], /) -> Path:

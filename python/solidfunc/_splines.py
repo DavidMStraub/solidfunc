@@ -72,17 +72,43 @@ def _solve(matrix: list[list[float]], right: list[Vector]) -> list[Vector]:
     return solution
 
 
-def through(points: Sequence[Vector]) -> BSpline:
+def through(
+    points: Sequence[Vector],
+    start: Vector | None = None,
+    end: Vector | None = None,
+) -> BSpline:
     """The open cubic through ``points``, or the parabola through three.
 
-    Interpolation with averaged knots (The NURBS Book, 9.2.1).
+    Interpolation with averaged knots (The NURBS Book, 9.2.1). ``start`` and
+    ``end`` are optional first derivatives at the ends (9.2.2): each adds a
+    control point, and its end parameter counts twice when the knots are
+    averaged.
     """
     params = _parameters(points)
-    count = len(points)
+    sequence = list(params)
+    if start is not None:
+        sequence.insert(0, params[0])
+    if end is not None:
+        sequence.append(params[-1])
+    count = len(sequence)
     degree = min(3, count - 1)
-    inner = [sum(params[j : j + degree]) / degree for j in range(1, count - degree)]
+    inner = [sum(sequence[j : j + degree]) / degree for j in range(1, count - degree)]
     knots = [0.0] * (degree + 1) + inner + [1.0] * (degree + 1)
-    poles = _solve([_basis(knots, degree, count, t) for t in params], list(points))
+    rows = [_basis(knots, degree, count, t) for t in params]
+    right = list(points)
+    # A clamped curve's end derivatives come from its first and last two poles.
+    if start is not None:
+        row = [0.0] * count
+        row[0], row[1] = -degree / knots[degree + 1], degree / knots[degree + 1]
+        rows.append(row)
+        right.append(start)
+    if end is not None:
+        row = [0.0] * count
+        scale = degree / (1 - knots[count - 1])
+        row[-2], row[-1] = -scale, scale
+        rows.append(row)
+        right.append(end)
+    poles = _solve(rows, right)
     poles[0], poles[-1] = points[0], points[-1]
     return BSpline(degree, knots, poles)
 

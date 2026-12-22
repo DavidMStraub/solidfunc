@@ -353,3 +353,41 @@ def test_a_spatial_bezier_sweeps_like_its_planar_twin() -> None:
     for curve in (planar, spatial):
         path = sf.path([curve])
         assert path.point_at(0.5) == pytest.approx((2.5, 0, 7.5))
+
+
+def test_spline_tangents_set_the_directions_at_its_ends() -> None:
+    curve = sf.spline(
+        [(0, 0), (5, 3), (10, 0)], start_tangent=(0, 2), end_tangent=(0, -1)
+    )
+    path = sf.path([curve])
+    assert path.tangent_at(0) == pytest.approx((0, 1, 0))
+    assert path.tangent_at(1) == pytest.approx((0, -1, 0))
+    # By symmetry the middle point sits halfway along the parameter.
+    assert path.point_at(0.5) == pytest.approx((5, 3, 0))
+    assert curve.end == pytest.approx((10, 0, 0))
+
+
+def test_two_points_and_two_tangents_make_a_cubic_arch() -> None:
+    arch = sf.spline([(0, 0), (10, 0)], start_tangent=(0, 1), end_tangent=(0, -1))
+    # The Bézier arch with control points 10/3 high: 3/5 of the box under them.
+    assert _prism_area(sf.path([arch, sf.line((10, 0), (0, 0))])) == pytest.approx(20)
+
+
+def test_a_tangent_joins_a_spline_smoothly_to_a_line() -> None:
+    lead = sf.line((0, 0, 0), (10, 0, 5))
+    tail = sf.spline([(10, 0, 5), (15, 3, 7), (20, 0, 4)], start_tangent=(2, 0, 1))
+    path = sf.path([lead, tail])
+    assert path.tangent_at(0.5) == pytest.approx(path.tangent_at(0.25))
+    one_end = sf.spline([(0, 0), (4, 4)], end_tangent=(1, 0))
+    assert sf.path([one_end]).tangent_at(1) == pytest.approx((1, 0, 0))
+
+
+def test_spline_tangents_are_checked() -> None:
+    with pytest.raises(ValueError, match="closed spline"):
+        sf.spline(OUTLINE, closed=True, start_tangent=(1, 0))
+    with pytest.raises(ValueError, match="nonzero"):
+        sf.spline(OUTLINE, start_tangent=(0, 0))
+    with pytest.raises(ValueError, match="given like its points"):
+        sf.spline([(0, 0, 0), (1, 1, 1)], end_tangent=(1, 0))  # type: ignore[call-overload]
+    with pytest.raises(ValueError, match="at least 3"):
+        sf.spline([(0, 0), (1, 1)])
