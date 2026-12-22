@@ -14,7 +14,6 @@ mod modeling;
 mod planar;
 mod regions;
 mod step_import;
-mod step_trims;
 mod topology;
 
 // solidfunc defines its errors once, for every kernel.
