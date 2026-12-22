@@ -60,7 +60,7 @@ Marked `kernel_differs("springrep", ...)`, expected to fail on springrep only:
 | `test_booleans_of_freeform_profiles` | springrep combines, offsets, and fillets regions of lines and arcs only |
 | `test_offset_that_leaves_nothing` | springrep refuses an offset that swallows an edge, rather than returning nothing |
 
-The other 263 tests pass, and one that checks a SolidCore refusal is skipped. [`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
+The other 264 tests pass, and one that checks a SolidCore refusal is skipped. [`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
 compares the kernels' speed and accuracy.
 
 ## License

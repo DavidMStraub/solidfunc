@@ -78,8 +78,11 @@ SOLIDFUNC_KERNEL=springrep python my_part.py
 
 Several kernels can also work in one program. Every shape keeps the kernel
 that built it, and operations on it run there; `with sf.kernel(...)` chooses
-the kernel for new shapes, and `sf.convert` moves a shape to another kernel
-through STEP:
+the kernel for new shapes, and `sf.convert` moves a shape to another kernel.
+The target kernel reads it through
+[`__cad_interface__`](https://github.com/DavidMStraub/cad-interface), the
+same protocol `sf.import_shape` uses for parts from other CAD libraries. The
+kernels share no in-memory format, so they agree on STEP.
 
 ```python
 plate = sf.profile(sf.rectangle(size_x=40, size_y=20), holes=[sf.circle(radius=5)])

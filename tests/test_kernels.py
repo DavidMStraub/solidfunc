@@ -107,6 +107,22 @@ def test_convert_rebuilds_a_shape_on_another_kernel(other: sf.KernelName) -> Non
     assert sf.volume(sf.fillet(moved, rim, radius=0.5)) < sf.volume(moved)
 
 
+@needs_another
+def test_convert_goes_through_cad_interface(monkeypatch: pytest.MonkeyPatch) -> None:
+    offer = sf.Shape.__cad_interface__
+    asked: list[object] = []
+
+    def recorded(self: sf.Shape, *, accept: list[str] | None = None) -> object:
+        asked.append(accept)
+        return offer(self, accept=accept)
+
+    monkeypatch.setattr(sf.Shape, "__cad_interface__", recorded)
+    part = sf.box(size_x=2, size_y=3, size_z=4)
+    moved = sf.convert(part, kernel=OTHERS[0])
+    assert asked == [["step"]]
+    assert sf.volume(moved) == pytest.approx(24)
+
+
 def test_a_profile_extrudes_on_every_kernel() -> None:
     plate = _plate()
     volumes = []

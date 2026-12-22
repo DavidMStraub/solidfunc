@@ -34,7 +34,7 @@ at start-up (default `solidcore`), then `set_kernel` or `kernel`.
 | `set_kernel(name: KernelName, /) -> None` | Builds new shapes on the named kernel from now on; a `kernel` block still wins inside it. |
 | `current_kernel() -> KernelName` | The kernel that builds new shapes. |
 | `available_kernels() -> tuple[KernelName, ...]` | The installed kernels, loading each one to find out. |
-| `convert(shape: Shape, /, *, kernel: KernelName) -> Shape` | Rebuilds a shape on another kernel through STEP. Geometry carries over to the kernels' precision; references to faces, edges, and vertices do not, and faces may be split differently. A shape already on that kernel is returned as it is. |
+| `convert(shape: Shape, /, *, kernel: KernelName) -> Shape` | Rebuilds a shape on another kernel: the target kernel reads it through `__cad_interface__`, in STEP, as `import_shape` reads a part from another library. Geometry carries over to the kernels' precision; references to faces, edges, and vertices do not, and faces may be split differently. A shape already on that kernel is returned as it is. |
 
 Shapes from different kernels don't mix: a boolean of two, or a fillet with
 edges from a shape on another kernel, raises `ValueError`. An unknown kernel

@@ -7,6 +7,8 @@ the in-memory ``"ocp"`` shape or OCCT's BREP formats.
 
 - As a producer, ``Shape.__cad_interface__`` returns the shape as STEP.
 - As a consumer, ``import_shape`` reads any object that offers STEP.
+- Between solidfunc's own kernels, ``convert`` is a producer on one kernel
+  and a consumer on another.
 """
 
 from collections.abc import Mapping, Sequence
@@ -85,18 +87,20 @@ def import_shape(obj: object, /) -> Shape:
 def convert(shape: Shape, /, *, kernel: KernelName) -> Shape:
     """Return ``shape`` rebuilt on another kernel, by way of STEP.
 
-    The geometry carries over to the kernels' precision, but references to
-    the old shape's faces, edges, and vertices do not, and the new kernel may
-    split the faces differently. A shape already on ``kernel`` is returned
-    as it is. An unknown kernel raises ``ValueError``, and one that is not
-    installed raises ``ImportError``.
+    The target kernel reads the shape through the ``__cad_interface__``
+    protocol, as it would read a part from another CAD library: the kernels
+    share no in-memory format, so they agree on STEP. The geometry carries
+    over to the kernels' precision, but references to the old shape's
+    faces, edges, and vertices do not, and the new kernel may split the
+    faces differently. A shape already on ``kernel`` is returned as it is.
+    An unknown kernel raises ``ValueError``, and one that is not installed
+    raises ``ImportError``.
     """
     source = same_kernel("convert", (shape,))
     target = backend(kernel)
     if target is source:
         return shape
-    text = source._step_text(shape._native, "", "Part")
-    return Shape(target, target._import_step(text))
+    return Shape(target, _read_shape(target, shape.__cad_interface__(accept=[FORMAT])))
 
 
 def _read_shape(kernel: Kernel, shape: Mapping[str, Any]) -> NativeShape:
