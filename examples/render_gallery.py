@@ -17,6 +17,7 @@ sys.path.insert(0, str(EXAMPLES))
 from battery_tray import battery_tray  # noqa: E402
 from clutch_brick import clutch_brick  # noqa: E402
 from duct import duct  # noqa: E402
+from gasket import gasket  # noqa: E402
 from swept_elbow import swept_elbow  # noqa: E402
 
 PARTS: dict[str, Callable[[], sf.Shape]] = {
@@ -24,6 +25,7 @@ PARTS: dict[str, Callable[[], sf.Shape]] = {
     "battery-tray": battery_tray,
     "swept-elbow": swept_elbow,
     "duct": duct,
+    "gasket": gasket,
 }
 
 if __name__ == "__main__":

@@ -11,10 +11,11 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/DavidMStraub/solidfunc/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24395927.svg)](https://doi.org/10.5281/zenodo.24395927)
 
-solidfunc is a typed, functional Python library for code-based CAD. You build
-solids from primitives and planar profiles, place and combine them, select
-faces and edges, round and chamfer edges, and export STEP files for use in
-other CAD tools.
+solidfunc is a typed, functional Python library for code-based CAD. You draw
+lines, arcs, and splines, fill them into flat profiles that you can combine,
+offset, and round, and build solids from those and from primitives. Then you
+place and combine the solids, select faces and edges, round and chamfer
+edges, and export STEP files for use in other CAD tools.
 
 The same code runs on three interchangeable B-rep geometry kernels:
 [SolidCore](https://github.com/tangency-labs/solidcore), the default, and,
@@ -103,7 +104,7 @@ list the tests that differ on each and what each binding has to bridge.
 
 Parts from the chapters of
 [CAD as Code](https://github.com/DavidMStraub/cad-as-code-book), rebuilt in
-solidfunc.
+solidfunc, and a gasket drawn from flat profiles.
 
 | | |
 |---|---|
@@ -111,6 +112,8 @@ solidfunc.
 | [**Clutch brick**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/clutch_brick.py): studs placed on the top face with `place()` | [**Battery tray**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/battery_tray.py): cell pockets, mirrored holes, and a lead-in round selected by radius |
 | ![Swept elbow](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/swept-elbow.png) | ![Round-to-rectangle duct](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/duct.png) |
 | [**Swept elbow**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/swept_elbow.py): a hollow section swept along a cornered path | [**Duct**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/duct.py): a loft from a circle to a rectangle |
+| ![Gasket](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/gasket.png) | |
+| [**Gasket**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/gasket.py): flat profiles united, cut, and offset into a window and a sealing bead | |
 
 ## Viewing parts
 
@@ -176,6 +179,13 @@ version, such as 0.2, can change the API.
   `Curve`, `Path`, and `Profile` are geometry like those records, and topology
   (`Face`, `Edge`, `Vertex`) only exists inside a solid. A `Profile` is a
   flat region together with its plane, which is what all three kernels take.
+- A `Profile` records how it was made: drawn from boundaries, combined,
+  offset, or filleted. Each kernel builds that record itself, so a profile,
+  like a curve, belongs to no kernel, while a solid stays on the kernel that
+  built it.
+- The kernels differ most in 2D. SolidCore has exact region booleans and a
+  round offset of lines and arcs, but no corner fillet; springrep's regions take lines and arcs
+  only; OCCT does all of it for any curve.
 - Selection by surface type depends on how the kernel stores surfaces.
   SolidCore stores a round on a straight edge as a cone with a zero
   half-angle, which solidfunc reports as a cylinder. The walls of a swept

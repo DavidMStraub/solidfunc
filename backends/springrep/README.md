@@ -57,8 +57,10 @@ Marked `kernel_differs("springrep", ...)`, expected to fail on springrep only:
 | `test_sweep_round_a_closed_ellipse` | springrep closes a sweep along lines and arcs only |
 | `test_a_fillet_too_large_names_the_largest_that_fits` | springrep's error does not name the largest radius that fits |
 | `test_step_file_and_input_preservation` | springrep's STEP writer puts the part name on the product, not on `MANIFOLD_SOLID_BREP` |
+| `test_booleans_of_freeform_profiles` | springrep combines, offsets, and fillets regions of lines and arcs only |
+| `test_offset_that_leaves_nothing` | springrep refuses an offset that swallows an edge, rather than returning nothing |
 
-The other 225 tests pass. [`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
+The other 263 tests pass, and one that checks a SolidCore refusal is skipped. [`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
 compares the kernels' speed and accuracy.
 
 ## License
