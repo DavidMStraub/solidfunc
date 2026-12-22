@@ -7,8 +7,8 @@ import solidfunc as sf
 
 KERNEL = sf.current_kernel()
 
-no_2d_ops = pytest.mark.kernel_differs(
-    "solidcore", "SolidCore has no 2D profile offset or corner fillet"
+no_2d_fillet = pytest.mark.kernel_differs(
+    "solidcore", "SolidCore has no 2D corner fillet"
 )
 lines_and_arcs = pytest.mark.kernel_differs(
     "springrep", "springrep combines regions of lines and arcs only"
@@ -113,31 +113,35 @@ def test_corners() -> None:
     assert len(sf.corners(notched)) == 5
 
 
-@no_2d_ops
 def test_offset_grows_with_round_corners() -> None:
     grown = sf.offset(square(0, 0, 10), distance=1.0)
     assert area(grown) == pytest.approx(140 + pi)
     assert sf.corners(grown) == ()
 
 
-@no_2d_ops
 def test_offset_shrinks_with_sharp_corners() -> None:
     shrunk = sf.offset(square(0, 0, 10), distance=-1.0)
     assert area(shrunk) == pytest.approx(64)
     assert len(sf.corners(shrunk)) == 4
 
 
-@no_2d_ops
 def test_offset_shrinks_holes_as_it_grows() -> None:
     holed = square(0, 0, 10) - square(3, 3, 4)
     assert area(sf.offset(holed, distance=1.0)) == pytest.approx(140 + pi - 4)
 
 
-@no_2d_ops
 def test_offset_merges_areas_that_grow_together() -> None:
     pair = square(0, 0, 10) + square(11, 0, 10)
     assert repr(pair) == "<Profile of 2 regions>"
     assert repr(sf.offset(pair, distance=1.0)) == "<Profile>"
+
+
+@pytest.mark.kernel_differs(
+    "springrep", "springrep refuses an offset that swallows an edge"
+)
+def test_offset_that_leaves_nothing() -> None:
+    with pytest.raises(sf.EmptyResultError):
+        sf.offset(square(0, 0, 10), distance=-6.0)
 
 
 def test_offset_needs_a_nonzero_distance() -> None:
@@ -145,7 +149,7 @@ def test_offset_needs_a_nonzero_distance() -> None:
         sf.offset(square(0, 0, 10), distance=0.0)
 
 
-@no_2d_ops
+@no_2d_fillet
 def test_fillet_corners() -> None:
     p = square(0, 0, 10)
     rounded = sf.fillet(p, [(0, 0), (10, 10)], radius=2.0)
@@ -162,7 +166,7 @@ def test_fillet_takes_corners_of_the_profile() -> None:
         sf.fillet(square(0, 0, 10), [], radius=1.0)
 
 
-@no_2d_ops
+@no_2d_fillet
 def test_a_filleted_profile_moves_with_its_corners() -> None:
     rounded = sf.fillet(square(0, 0, 10), [(0, 0)], radius=2.0)
     turned = sf.Plane(origin=(0, 0, 3), x_dir=(0, 1, 0), y_dir=(-1, 0, 0))
@@ -172,11 +176,9 @@ def test_a_filleted_profile_moves_with_its_corners() -> None:
     assert sf.volume(sf.sweep(placed, route)) == pytest.approx(2 * (100 - (4 - pi)))
 
 
-def test_solidcore_refuses_2d_offsets_and_fillets() -> None:
+def test_solidcore_refuses_2d_fillets() -> None:
     if KERNEL != "solidcore":
         pytest.skip("only SolidCore lacks them")
-    with pytest.raises(sf.KernelError, match="no 2D profile offset"):
-        sf.offset(square(0, 0, 10), distance=1.0)
     with pytest.raises(sf.KernelError, match="no 2D corner fillet"):
         sf.fillet(square(0, 0, 10), [(0, 0)], radius=1.0)
 

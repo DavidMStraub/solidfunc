@@ -93,11 +93,12 @@ area each.
 | `corners(profile: Profile, /) -> tuple[Point2D, ...]` | The sharp corners, where boundary curves meet at an angle, as points in the profile's plane; outer boundaries before their holes. |
 | `fillet(profile: Profile, corners: Iterable[Point2D], /, *, radius: float) -> Profile` | Rounds the given corners, points from `corners(profile)`, with arcs tangent to both curves. A point that is not a corner raises `ValueError`. |
 
-Kernel differences: SolidCore has no 2D offset or corner fillet, and
-`offset` and `fillet` of a profile raise `KernelError` there. springrep
-combines, offsets, and fillets profiles bounded by lines and arcs only, and
-refuses an offset that would split an area or swallow an edge; OCCT then
-returns the pieces, or raises `EmptyResultError` when nothing remains.
+Kernel differences: SolidCore has no 2D corner fillet, and `fillet` of a
+profile raises `KernelError` there. SolidCore and springrep offset profiles
+bounded by lines and arcs only, and springrep combines and fillets only
+those; it also refuses an offset that would split an area or swallow an
+edge, where the other kernels return the pieces, or raise
+`EmptyResultError` when nothing remains.
 
 Path evaluation uses a dimensionless parameter on [0, 1]. Each curve, a
 straight segment or a whole spline, covers an equal share of the interval.

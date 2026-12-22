@@ -1075,7 +1075,7 @@ def offset(profile: Profile, /, *, distance: float) -> Profile:
     the profile's concave corners become arcs. Areas that grow into each
     other merge; a part narrower than twice a shrinking ``distance``
     disappears, and ``EmptyResultError`` is raised when nothing remains.
-    SolidCore has no 2D offset and raises ``KernelError``.
+    SolidCore and springrep offset only boundaries of lines and arcs.
     """
     p = _require("offset", profile)
     if not isfinite(distance) or distance == 0:

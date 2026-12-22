@@ -1,8 +1,8 @@
-//! Booleans and corners of flat regions. SolidCore has no 2D offset or corner fillet.
+//! Booleans, round offsets and corners of flat regions. SolidCore has no 2D corner fillet.
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use solidcore_ops::prism::{planar_regions_boolean, EXTRUDE_TOLERANCE};
+use solidcore_ops::prism::{offset_planar_regions, planar_regions_boolean, EXTRUDE_TOLERANCE};
 use solidcore_ops::BooleanOp;
 use solidcore_record::Vec2;
 
@@ -62,10 +62,15 @@ fn _profile_corners(profile: PyRef<'_, Profile>) -> Vec<(f64, f64)> {
 }
 
 #[pyfunction]
-fn _profile_offset(_profile: PyRef<'_, Profile>, _distance: f64) -> PyResult<Vec<Profile>> {
-    Err(KernelError::new_err(
-        "offset: SolidCore has no 2D profile offset; use another kernel",
-    ))
+fn _profile_offset(
+    py: Python<'_>,
+    profile: PyRef<'_, Profile>,
+    distance: f64,
+) -> PyResult<Vec<Profile>> {
+    let region = profile.region.clone();
+    py.detach(|| offset_planar_regions(std::slice::from_ref(&region), distance))
+        .map(|made| made.into_iter().map(Profile::of_region).collect())
+        .map_err(|error| kernel_error("offset", error))
 }
 
 #[pyfunction]
