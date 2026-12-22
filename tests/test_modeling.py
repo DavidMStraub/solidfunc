@@ -12,18 +12,15 @@ def test_placed_extrusion_and_stepped_revolve() -> None:
     plane = sf.Plane(origin=(2, 3, 4), x_dir=(2, 0, 0), y_dir=(1, 0, 3))
     assert plane.normal == (0, -1, 0)
     assert plane.point(1, 2, 3) == (3, 0, 6)
-    triangle = sf.profile(sf.polygon([(0, 0), (2, 0), (0, 1)]))
-    lower, upper = sf.bounds(sf.extrude(triangle, distance=5, plane=plane))
+    triangle = sf.profile(sf.polygon([(0, 0), (2, 0), (0, 1)], plane=plane))
+    assert triangle.plane == plane
+    lower, upper = sf.bounds(sf.extrude(triangle, distance=5))
     assert lower == pytest.approx((2, -2, 4))
     assert upper == pytest.approx((4, 3, 5))
 
     outline = [(0, 0), (9, 0), (9, 64), (2.5, 64), (2.5, 65), (0, 65)]
-    profile = sf.profile(sf.polygon(outline))
-    cell = sf.revolve(
-        profile,
-        plane=sf.Plane(y_dir=(0, 0, 1)),
-        axis_direction=(0, 0, 1),
-    )
+    profile = sf.profile(sf.polygon(outline, plane=sf.Plane(y_dir=(0, 0, 1))))
+    cell = sf.revolve(profile, axis_direction=(0, 0, 1))
     assert sf.bounds(cell) == ((-9, -9, 0), (9, 9, 65))
     assert sf.volume(cell) == pytest.approx(pi * (9**2 * 64 + 2.5**2))
 
@@ -67,7 +64,7 @@ def test_round_to_rectangular_loft() -> None:
     circle = sf.profile(sf.circle(radius=25))
     rectangle = sf.profile(sf.rectangle(size_x=60, size_y=40))
     duct = sf.loft(
-        [(circle, sf.Plane()), (rectangle, sf.Plane(origin=(0, 0, 80)))],
+        [circle, sf.place(rectangle, sf.Plane(origin=(0, 0, 80)))],
         degree=1,
     )
     lower, upper = sf.bounds(duct)
@@ -77,14 +74,13 @@ def test_round_to_rectangular_loft() -> None:
 
 
 def test_mitred_polyline_sweep() -> None:
-    profile = sf.profile(sf.circle(radius=12))
-    path = sf.polyline3d([(0, 0, 0), (30, 0, 0), (30, 30, 0), (60, 30, 0)])
+    path = sf.polyline([(0, 0, 0), (30, 0, 0), (30, 30, 0), (60, 30, 0)])
     plane = sf.Plane.from_normal(
         origin=path.point_at(0),
         normal=path.tangent_at(0),
         x_dir=(0, 0, 1),
     )
-    elbow = sf.sweep(profile, path, plane=plane)
+    elbow = sf.sweep(sf.profile(sf.circle(radius=12, plane=plane)), path)
     lower, upper = sf.bounds(elbow)
     assert lower == pytest.approx((0, -12, -12))
     assert upper == pytest.approx((60, 42, 12))
@@ -94,7 +90,7 @@ def test_mitred_polyline_sweep() -> None:
 
 
 def test_spline_path_evaluation_and_spatial_loft() -> None:
-    spine = sf.spline3d([(0, 0, 0), (1, 2, 0), (3, 3, 2), (5, 5, 5)])
+    spine = sf.path([sf.spline([(0, 0, 0), (1, 2, 0), (3, 3, 2), (5, 5, 5)])])
     assert spine.point_at(0) == (0, 0, 0)
     assert spine.point_at(1) == pytest.approx((5, 5, 5))
     assert sum(component**2 for component in spine.tangent_at(0.5)) == pytest.approx(1)
@@ -102,12 +98,12 @@ def test_spline_path_evaluation_and_spatial_loft() -> None:
         spine.point_at(-1)
 
     outline = [(2, 0), (0, 1), (-2, 0), (0, -1), (2, 0)]
-    sections = [sf.spline3d([(x, y, z) for x, y in outline]) for z in (0, 5)]
+    sections = [sf.spline([(x, y, z) for x, y in outline]) for z in (0, 5)]
     assert all(section.is_closed for section in sections)
     assert sf.volume(sf.loft(sections)) > 0
 
 
-def _arched_band(y: float, rise: float) -> sf.Path3D:
+def _arched_band(y: float, rise: float) -> sf.Path:
     """A 5 mm thick band under a spline arch, closed by two straight flanks."""
     arch = [
         (-70, y, 0),
@@ -117,31 +113,31 @@ def _arched_band(y: float, rise: float) -> sf.Path3D:
         (70, y, 0),
     ]
     top = [(x, y, z + 5) for x, y, z in reversed(arch)]
-    return sf.path3d(
+    return sf.path(
         [
-            sf.spline3d(arch),
-            sf.polyline3d([arch[-1], top[0]]),
-            sf.spline3d(top),
-            sf.polyline3d([top[-1], arch[0]]),
+            sf.spline(arch),
+            sf.line(arch[-1], top[0]),
+            sf.spline(top),
+            sf.line(top[-1], arch[0]),
         ]
     )
 
 
-def test_path3d_joins_lines_and_splines() -> None:
+def test_path_joins_lines_and_splines() -> None:
     band = _arched_band(0, 20)
     assert band.is_closed
-    assert repr(band) == "<Path3D closed, 4 curves>"
+    assert repr(band) == "<Path closed, 4 curves>"
     assert band.point_at(0) == (-70, 0, 0)
     assert band.point_at(0.25) == pytest.approx((70, 0, 0))
     assert band.point_at(0.375) == pytest.approx((70, 0, 2.5))
     assert band.tangent_at(0.25) == pytest.approx((0, 0, 1))
 
-    open_path = sf.path3d([sf.polyline3d([(0, 0, 0), (0, 0, 10)])])
+    open_path = sf.path([sf.polyline([(0, 0, 0), (0, 0, 10)])])
     assert not open_path.is_closed
-    with pytest.raises(ValueError, match="piece 1 starts"):
-        sf.path3d([open_path, sf.polyline3d([(0, 0, 10.001), (0, 5, 20)])])
+    with pytest.raises(ValueError, match="curve 1 starts"):
+        sf.path([open_path, sf.polyline([(0, 0, 10.001), (0, 5, 20)])])
     with pytest.raises(ValueError, match="at least one"):
-        sf.path3d([])
+        sf.path([])
 
 
 def test_loft_through_mixed_sections_keeps_its_flats_exact() -> None:
@@ -159,27 +155,21 @@ def test_loft_through_mixed_sections_keeps_its_flats_exact() -> None:
     "springrep sweeps along a polyline or one curve, not a path of both",
 )
 def test_sweep_along_a_line_then_a_spline() -> None:
-    path = sf.path3d(
+    path = sf.path(
         [
-            sf.polyline3d([(0, 0, 0), (0, 0, 10)]),
-            sf.spline3d([(0, 0, 10), (0, 0, 15), (0, 5, 20), (0, 15, 25)]),
+            sf.line((0, 0, 0), (0, 0, 10)),
+            sf.spline([(0, 0, 10), (0, 0, 15), (0, 5, 20), (0, 15, 25)]),
         ]
     )
-    solid = sf.sweep(
-        sf.planar.profile(sf.planar.circle(radius=2)), path, plane=sf.Plane()
-    )
+    solid = sf.sweep(sf.profile(sf.circle(radius=2)), path)
     assert sf.volume(solid) > 4 * pi * 10
 
 
-@pytest.mark.kernel_differs(
-    "springrep",
-    "springrep's chord-length cubic through these corners does not loop",
-)
 def test_loft_refuses_a_section_that_crosses_itself() -> None:
     # A cubic through sharp corners overshoots; with a 35 mm rise the band folds over.
     corners = [(-70, 0), (-30, 7), (0, 35), (30, 7), (70, 0), (70, 5)]
     corners += [(30, 12), (0, 40), (-30, 12), (-70, 5), (-70, 0)]
-    sections = [sf.spline3d([(x, y, z) for x, z in corners]) for y in (0, 30)]
+    sections = [sf.spline([(x, y, z) for x, z in corners]) for y in (0, 30)]
     with pytest.raises(ValueError, match="section 0 crosses itself"):
         sf.loft(sections)
 
@@ -207,11 +197,11 @@ def test_mirror_and_step_round_trip(tmp_path: Path) -> None:
 def test_hollow_mitred_sweep() -> None:
     outer = sf.path([sf.circle(radius=12)])
     bore = sf.path([sf.circle(radius=8)])
-    profile = sf.profile(outer, holes=[bore])
-    path = sf.polyline3d([(0, 0, 0), (30, 0, 0), (30, 30, 0), (60, 30, 0)])
+    path = sf.polyline([(0, 0, 0), (30, 0, 0), (30, 30, 0), (60, 30, 0)])
     plane = sf.Plane.from_normal(normal=path.tangent_at(0))
+    profile = sf.place(sf.profile(outer, holes=[bore]), plane)
 
-    elbow = sf.sweep(profile, path, plane=plane)
+    elbow = sf.sweep(profile, path)
     assert sf.volume(elbow, relative_tolerance=1e-4) == pytest.approx(
         90 * (12**2 - 8**2) * pi
     )
@@ -229,8 +219,8 @@ def test_straight_sweep_with_multiple_holes() -> None:
     outer = sf.path([sf.circle(radius=6)])
     holes = [sf.path([sf.circle(radius=1, center=(x, 0))]) for x in (-2, 2)]
     profile = sf.profile(outer, holes=holes)
-    path = sf.polyline3d([(2, 3, 4), (2, 3, 14)])
-    swept = sf.sweep(profile, path, plane=sf.Plane(origin=path.point_at(0)))
+    path = sf.polyline([(2, 3, 4), (2, 3, 14)])
+    swept = sf.sweep(sf.place(profile, sf.Plane(origin=path.point_at(0))), path)
 
     assert sf.volume(swept) == pytest.approx(10 * (6**2 - 2) * pi)
     assert sf.volume(sf.extrude(profile, distance=10)) == pytest.approx(
@@ -358,9 +348,9 @@ def test_face_kind_and_area() -> None:
     corners = sf.fillet(block, sf.edges(block), radius=1)
     assert sum(face.kind == "sphere" for face in sf.faces(corners)) == 8
 
+    upright = sf.Plane(y_dir=(0, 0, 1))
     ring = sf.revolve(
-        sf.profile(sf.circle(radius=1, center=(4, 0))),
-        plane=sf.Plane(y_dir=(0, 0, 1)),
+        sf.profile(sf.circle(radius=1, center=(4, 0), plane=upright)),
         axis_direction=(0, 0, 1),
     )
     assert [face.kind for face in sf.faces(ring)] == ["torus"]
@@ -373,10 +363,9 @@ def test_reported_kinds_match_their_literal_types() -> None:
         sf.cylinder(radius=1, height=1),
         sf.loft(
             [
-                (sf.profile(sf.circle(radius=2)), sf.Plane()),
-                (
-                    sf.profile(sf.rectangle(size_x=4, size_y=3)),
-                    sf.Plane(origin=(0, 0, 5)),
+                sf.profile(sf.circle(radius=2)),
+                sf.profile(
+                    sf.rectangle(size_x=4, size_y=3, plane=sf.Plane(origin=(0, 0, 5)))
                 ),
             ]
         ),

@@ -28,10 +28,16 @@ and on Python 3.11 the extra does not install. `SOLIDFUNC_KERNEL` is read once, 
 - **Booleans.** OCCT keeps the faces and edges a boolean splits on one surface;
   `ShapeUpgrade_UnifySameDomain` merges them, as SolidCore's results have them. An
   empty result becomes `None`.
-- **Splines.** `spline3d` interpolates as SolidCore does (chord-length parameters,
-  averaged knots, The NURBS Book §9.2.1), in the binding, so the curves are the same.
+- **Splines.** solidfunc fits splines through points itself, so OCCT gets the same
+  control points as the other kernels.
 - **Sweeps.** Corners of a polyline path are mitred (`BRepBuilderAPI_RightCorner`);
-  holes are swept separately and cut out.
+  holes are swept separately and cut out. An arc at a sharp corner is refused: OCCT makes
+  a valid solid there with part of the arc missing (9% too small in one case).
+- **Volume and area.** OCCT's adaptive integration ignores a spline's spans: a prism on a
+  six-point closed spline measured 3% too large, with a reported error of 1e-16. Shapes
+  with splines are converted to B-spline surfaces first, and solids with both splines and
+  ellipses use Gauss-Kronrod integration, which can take seconds. An ellipse comes out
+  within about 1e-6 for volumes, and its wall within 3e-5 for areas.
 - **Shells.** A shell without open faces is built from the surface and its offset. A
   wall that leaves no valid solid inward is reported with SolidCore's wording.
 - **Messages.** OCCT's console messages during STEP reading and writing are held back;
@@ -51,7 +57,6 @@ Marked `kernel_differs("occt", ...)`, expected to fail on OCCT only:
 | `test_a_fillet_too_large_names_the_largest_that_fits` | OCCT's error does not name the largest radius that fits |
 | `test_step_file_and_input_preservation` | OCCT's STEP writer puts the part name on the product, not on `MANIFOLD_SOLID_BREP` |
 
-The other 186 tests pass. Two of them fail
-on springrep: OCCT sweeps along a path of a line and a spline, which springrep cannot,
-and the binding refuses a loft section that crosses itself because it fits
-`spline3d` as SolidCore does, so the section loops as it does there.
+The other 225 tests pass. Two of them fail
+on springrep, which cannot sweep along a path of a line and a spline, or round a
+closed ellipse.

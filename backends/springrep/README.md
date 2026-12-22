@@ -32,16 +32,18 @@ SOLIDFUNC_KERNEL=springrep uv run --no-sync pytest  # the suite on springrep
   error; the binding turns it into `None`.
 - **Primitives.** `block` grows from its frame's origin; solidfunc's centring convention
   is applied in Python, as on SolidCore.
-- **Loft sections.** springrep lofts planar profiles only. A closed planar `Path3D`
+- **Loft sections.** springrep lofts planar profiles only. A closed flat `Path`
   becomes a profile on its own plane; a single closed spline is split in two exactly,
   since springrep closes a one-segment loop only with a periodic curve. A section off its
   plane raises `KernelError`. `degree=1` is a ruled loft, higher degrees a smooth one
   whose degree springrep chooses.
-- **Sweeps.** A polyline path becomes springrep's legs, mitred at corners; a single
-  spline goes through `along_curve`.
-- **Splines.** `spline3d` interpolates at chord-length parameters, so `point_at` differs
-  from SolidCore's along the curve, and only the degree the point count allows (a cubic
-  from four points) is accepted.
+- **Sweeps.** A path of lines and arcs becomes springrep's legs, mitred where two lines
+  meet at a corner; a single other curve goes through `along_curve`, which cannot close.
+- **Splines.** solidfunc fits splines through points itself, so springrep gets the same
+  control points as the other kernels. Splines of degree 3 or less stay springrep
+  B-splines unless they close; others, such as a ten-point Bézier, become NURBS.
+- **Closed curves.** An arc of a whole turn goes in as two halves, unless it is springrep's
+  own circle from +X.
 - **Accuracy.** `relative_tolerance` reaches volume only; area and centroid use
   springrep's own accuracy.
 
@@ -52,11 +54,11 @@ Marked `kernel_differs("springrep", ...)`, expected to fail on springrep only:
 | Test | Why |
 |---|---|
 | `test_sweep_along_a_line_then_a_spline` | springrep sweeps along legs or along one curve, not a path of both |
-| `test_loft_refuses_a_section_that_crosses_itself` | springrep's chord-length cubic through those corners does not loop, so there is nothing to refuse |
+| `test_sweep_round_a_closed_ellipse` | springrep closes a sweep along lines and arcs only |
 | `test_a_fillet_too_large_names_the_largest_that_fits` | springrep's error does not name the largest radius that fits |
 | `test_step_file_and_input_preservation` | springrep's STEP writer puts the part name on the product, not on `MANIFOLD_SOLID_BREP` |
 
-The other 186 tests pass. [`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
+The other 225 tests pass. [`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
 compares the kernels' speed and accuracy.
 
 ## License

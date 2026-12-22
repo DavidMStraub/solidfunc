@@ -16,8 +16,12 @@ def duct(
 ) -> sf.Shape:
     """Return a solid transition from a circle to a rectangle, in millimetres."""
     base = sf.profile(sf.circle(radius=radius))
-    top = sf.profile(sf.rectangle(size_x=size_x, size_y=size_y))
-    return sf.loft([(base, sf.Plane()), (top, sf.Plane(origin=(0, 0, height)))])
+    top = sf.profile(
+        sf.rectangle(
+            size_x=size_x, size_y=size_y, plane=sf.Plane(origin=(0, 0, height))
+        )
+    )
+    return sf.loft([base, top])
 
 
 if __name__ == "__main__":

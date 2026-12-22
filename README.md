@@ -147,7 +147,7 @@ solidfunc borrows many ideas from CadQuery and build123d.
 ### Coverage
 
 solidfunc builds single solids from primitives, extrusions, revolutions,
-lofts, and sweeps, with booleans, placement, fillets, chamfers, and
+lofts, and sweeps of profiles drawn with lines, arcs, ellipses, and splines, with booleans, placement, fillets, chamfers, and
 shelling, face and edge queries, volume, area, and centroid, and STEP import
 and export. Assemblies, colours, open sheets and shells, and 2D operations
 on profiles aren't supported yet. solidfunc is below 1.0: a new minor
@@ -157,8 +157,9 @@ version, such as 0.2, can change the API.
 
 - SolidCore builds solids from geometric sketch records (segments, loops,
   regions), not from OCCT's topological edges and wires. solidfunc's
-  `Curve2D`, `Path2D`, and `Profile` mirror those records, and topology
-  (`Face`, `Edge`, `Vertex`) only exists inside a solid.
+  `Curve`, `Path`, and `Profile` are geometry like those records, and topology
+  (`Face`, `Edge`, `Vertex`) only exists inside a solid. A `Profile` is a
+  flat region together with its plane, which is what all three kernels take.
 - Selection by surface type depends on how the kernel stores surfaces.
   SolidCore stores a round on a straight edge as a cone with a zero
   half-angle, which solidfunc reports as a cylinder. The walls of a swept
@@ -169,6 +170,9 @@ version, such as 0.2, can change the API.
 - The examples build on all three kernels with the same volumes, except for
   the duct: each kernel fits its smooth loft its own way, so the volumes differ
   by about 0.03%. How a solid is split into faces can also differ.
+- OCCT's adaptive volume and area integration can be several per cent off for
+  solids with splines while it reports an error of 1e-16. The solids are right;
+  the OCCT backend picks another integrator for them.
 - The contract bends at the edges: only SolidCore names the largest fillet
   radius that fits, springrep and OCCT name the STEP product rather than the
   solid, and OCCT pads the bounds of some curved surfaces, such as a torus, by

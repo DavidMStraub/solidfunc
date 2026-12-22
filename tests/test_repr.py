@@ -34,16 +34,20 @@ def test_edge_and_vertex_reprs_show_points() -> None:
     }
 
 
-def test_planar_reprs() -> None:
-    assert repr(sf.line((0, 0), (10, 0.5))) == "<Curve2D line, (0, 0) to (10, 0.5)>"
-    assert repr(sf.circle(radius=5)).startswith("<Curve2D arc r=5, ")
-    assert repr(sf.rectangle(size_x=4, size_y=2)) == "<Path2D closed, 4 curves>"
-    assert repr(sf.polyline([(0, 0), (1, 0), (1, 1)])) == "<Path2D open, 2 curves>"
+def test_curve_reprs() -> None:
+    line = "<Curve line, (0, 0, 0) to (10, 0.5, 0)>"
+    assert repr(sf.line((0, 0), (10, 0.5))) == line
+    assert repr(sf.circle(radius=5)).startswith("<Curve arc r=5, (5, 0, 0) to ")
+    assert repr(sf.ellipse(radius_x=5, radius_y=2)).startswith("<Curve ellipse, ")
+    assert repr(sf.bezier([(0, 0), (1, 1), (2, 0)])).startswith("<Curve bezier, ")
+    assert repr(sf.spline([(0, 0), (1, 1), (2, 0)])).startswith("<Curve spline, ")
+    assert repr(sf.rectangle(size_x=4, size_y=2)) == "<Path closed, 4 curves>"
+    assert repr(sf.polyline([(0, 0), (1, 0), (1, 1)])) == "<Path open, 2 curves>"
     assert repr(sf.profile(sf.circle(radius=5))) == "<Profile>"
     holed = sf.profile(sf.circle(radius=5), holes=[sf.circle(radius=1)])
     assert repr(holed) == "<Profile with 1 hole>"
 
 
-def test_path3d_repr() -> None:
-    path = sf.polyline3d([(0, 0, 0), (10, 0, 0), (10, 10, 0)])
-    assert repr(path) == "<Path3D open, 2 curves>"
+def test_spatial_path_repr() -> None:
+    path = sf.polyline([(0, 0, 0), (10, 0, 0), (10, 10, 5)])
+    assert repr(path) == "<Path open, 2 curves>"

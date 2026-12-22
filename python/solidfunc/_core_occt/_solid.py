@@ -10,7 +10,6 @@ from contextlib import contextmanager
 from nanocct.Bnd import Bnd_Box
 from nanocct.BRepBndLib import BRepBndLib
 from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
-from nanocct.BRepGProp import BRepGProp
 from nanocct.BRepPrimAPI import (
     BRepPrimAPI_MakeBox,
     BRepPrimAPI_MakeCone,
@@ -19,7 +18,6 @@ from nanocct.BRepPrimAPI import (
     BRepPrimAPI_MakeTorus,
 )
 from nanocct.gp import gp_Ax1, gp_Ax2, gp_Trsf
-from nanocct.GProp import GProp_GProps
 from nanocct.IFSelect import IFSelect_ReturnStatus
 from nanocct.Interface import Interface_Static
 from nanocct.Message import Message
@@ -43,6 +41,7 @@ from ._base import (
     solid_count,
     vec,
 )
+from ._measure import area, volume_props
 
 _UP = (0.0, 0.0, 1.0)
 
@@ -105,24 +104,16 @@ def _torus(
     )
 
 
-def _volume_props(shape: Shape, relative_accuracy: float) -> GProp_GProps:
-    props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(shape.occt, props, relative_accuracy)
-    return props
-
-
 def _volume(shape: Shape, relative_accuracy: float) -> float:
-    return float(_volume_props(shape, relative_accuracy).Mass())
+    return float(volume_props(shape.occt, relative_accuracy).Mass())
 
 
 def _area(shape: Shape, relative_accuracy: float) -> float:
-    props = GProp_GProps()
-    BRepGProp.SurfaceProperties_s(shape.occt, props, relative_accuracy)
-    return float(props.Mass())
+    return area(shape.occt, relative_accuracy)
 
 
 def _centroid(shape: Shape, relative_accuracy: float) -> list[float]:
-    centre = _volume_props(shape, relative_accuracy).CentreOfMass()
+    centre = volume_props(shape.occt, relative_accuracy).CentreOfMass()
     return [centre.X(), centre.Y(), centre.Z()]
 
 

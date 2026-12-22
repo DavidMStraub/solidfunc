@@ -143,25 +143,25 @@ def _square_tube_l() -> sf.Shape:
     # A 2 x 2 square swept along two 10 mm legs with a mitred corner. Each
     # mitre cut moves a wedge from one leg to the other, so the volume is the
     # section's area times the centreline's length.
-    path = sf.polyline3d([(0, 0, 0), (10, 0, 0), (10, 10, 0)])
+    path = sf.polyline([(0, 0, 0), (10, 0, 0), (10, 10, 0)])
     start = sf.Plane.from_normal(
         origin=path.point_at(0), normal=path.tangent_at(0), x_dir=(0, 0, 1)
     )
-    return sf.sweep(sf.profile(sf.rectangle(size_x=2, size_y=2)), path, plane=start)
+    section = sf.profile(sf.rectangle(size_x=2, size_y=2, plane=start))
+    return sf.sweep(section, path)
 
 
 def _straight_sweep() -> sf.Shape:
-    path = sf.polyline3d([(0, 0, 0), (0, 0, 10)])
-    return sf.sweep(sf.profile(sf.circle(radius=1)), path, plane=sf.Plane())
+    path = sf.polyline([(0, 0, 0), (0, 0, 10)])
+    return sf.sweep(sf.profile(sf.circle(radius=1)), path)
 
 
 def _pyramid_frustum() -> sf.Shape:
     return sf.loft(
         [
-            (sf.profile(sf.rectangle(size_x=4, size_y=4)), sf.Plane()),
-            (
-                sf.profile(sf.rectangle(size_x=2, size_y=2)),
-                sf.Plane(origin=(0, 0, 6)),
+            sf.profile(sf.rectangle(size_x=4, size_y=4)),
+            sf.profile(
+                sf.rectangle(size_x=2, size_y=2, plane=sf.Plane(origin=(0, 0, 6)))
             ),
         ]
     )

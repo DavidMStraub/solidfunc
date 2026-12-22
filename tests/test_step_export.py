@@ -76,7 +76,7 @@ def test_step_round_trip(tmp_path: Path, as_string: bool) -> None:
     assert sf.bounds(original) == ((-5, -10, 0), (5, 10, 30))
 
 
-def _arched_band(y: float, rise: float) -> sf.Path3D:
+def _arched_band(y: float, rise: float) -> sf.Path:
     arch = [
         (-70, y, 0),
         (-30, y, 0.4 * rise),
@@ -85,12 +85,12 @@ def _arched_band(y: float, rise: float) -> sf.Path3D:
         (70, y, 0),
     ]
     top = [(x, y, z + 5) for x, y, z in reversed(arch)]
-    return sf.path3d(
+    return sf.path(
         [
-            sf.spline3d(arch),
-            sf.polyline3d([arch[-1], top[0]]),
-            sf.spline3d(top),
-            sf.polyline3d([top[-1], arch[0]]),
+            sf.spline(arch),
+            sf.line(arch[-1], top[0]),
+            sf.spline(top),
+            sf.line(top[-1], arch[0]),
         ]
     )
 

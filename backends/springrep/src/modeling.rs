@@ -1,15 +1,20 @@
 //! Solid construction from placed sections and spatial paths.
 
+use std::f64::consts::TAU;
+
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use springrep::geom::{BSpline, Curve};
+use springrep::geom::{BSpline, Circle, Curve, NurbsCurve};
 use springrep::loft::{self, Section};
 use springrep::math::{Frame, Point3, Vec2, Vec3};
 use springrep::profile::{NamedSegment, Profile as Sketch, ProfileLoop, Segment};
 use springrep::sweep::{self, Leg};
 
-use crate::planar::{JOIN_TOLERANCE, Profile, frame};
+use crate::planar::{JOIN_TOLERANCE, Path2D, Profile, closable, frame};
 use crate::{KernelError, Shape, feature, kernel_error, point, repr_count};
+
+/// Headings closer than this, in radians, continue smoothly.
+const SMOOTH: f64 = 1e-9;
 
 type PlaneTuple = ([f64; 3], [f64; 3], [f64; 3]);
 
@@ -18,6 +23,10 @@ type PlaneTuple = ([f64; 3], [f64; 3], [f64; 3]);
 enum Piece {
     Line(Point3, Point3),
     Spline(BSpline),
+    /// Counter-clockwise about the circle's frame from its x axis, through an angle.
+    Arc(Circle, f64),
+    /// A placed ellipse or higher-degree spline over a parameter range.
+    Curve(Curve, (f64, f64)),
 }
 
 impl Piece {
@@ -25,6 +34,8 @@ impl Piece {
         match self {
             Piece::Line(..) => (0.0, 1.0),
             Piece::Spline(s) => s.domain(),
+            Piece::Arc(_, angle) => (0.0, *angle),
+            Piece::Curve(_, range) => *range,
         }
     }
 
@@ -35,6 +46,11 @@ impl Piece {
                 let p = s.eval(t);
                 Point3::new(p.x, p.y, p.z)
             }
+            Piece::Arc(c, _) => {
+                let f = &c.frame;
+                f.origin + f.x * (c.radius * t.cos()) + f.y * (c.radius * t.sin())
+            }
+            Piece::Curve(c, _) => c.eval(t),
         }
     }
 
@@ -42,6 +58,8 @@ impl Piece {
         match self {
             Piece::Line(a, b) => *b - *a,
             Piece::Spline(s) => s.eval_ders(t, 1)[1],
+            Piece::Arc(c, _) => c.frame.y * (c.radius * t.cos()) - c.frame.x * (c.radius * t.sin()),
+            Piece::Curve(c, _) => c.d1(t).1,
         }
     }
 
@@ -50,7 +68,8 @@ impl Piece {
         [self.point(a), self.point(b)]
     }
 
-    /// This piece with its start (`at_end == false`) or end moved onto `p`.
+    /// This piece with its start (`at_end == false`) or end moved onto `p`. Arcs and placed
+    /// curves keep their shape.
     fn snapped(&self, p: Point3, at_end: bool) -> PyResult<Piece> {
         Ok(match self {
             Piece::Line(a, b) => {
@@ -69,6 +88,7 @@ impl Piece {
                         .map_err(|error| kernel_error("path3d", error))?,
                 )
             }
+            Piece::Arc(..) | Piece::Curve(..) => self.clone(),
         })
     }
 
@@ -80,11 +100,13 @@ impl Piece {
                 Ok(Curve::Line(line.0))
             }
             Piece::Spline(s) => Ok(Curve::BSpline(s.clone())),
+            Piece::Arc(c, _) => Ok(Curve::Circle(c.clone())),
+            Piece::Curve(c, _) => Ok(c.clone()),
         }
     }
 }
 
-/// A connected spatial path. Construct it with polyline3d, spline3d, or path3d.
+/// A connected spatial path, built from solidfunc's curves.
 #[pyclass(frozen, module = "solidfunc")]
 struct Path3D {
     pieces: Vec<Piece>,
@@ -114,13 +136,16 @@ impl Path3D {
         Ok((piece, a + (scaled - index as f64) * (b - a)))
     }
 
-    /// Points along the path with its ends: one per line, `per_span` per spline knot span.
+    /// Points along the path with its ends: one per line, `per_span` per spline knot span or
+    /// arc, four times that per ellipse or higher-degree spline.
     fn samples(&self, per_span: usize) -> Vec<Point3> {
         let mut points = Vec::new();
         for piece in &self.pieces {
             let count = match piece {
                 Piece::Spline(s) => per_span * s.knots().windows(2).filter(|w| w[1] > w[0]).count(),
                 Piece::Line(..) => 1,
+                Piece::Arc(..) => per_span,
+                Piece::Curve(..) => 4 * per_span,
             };
             let (a, b) = piece.domain();
             points.extend((0..count).map(|k| piece.point(a + (b - a) * k as f64 / count as f64)));
@@ -178,6 +203,54 @@ fn _polyline3d(points: Vec<[f64; 3]>) -> PyResult<Path3D> {
 }
 
 #[pyfunction]
+fn _place_path(path: &Path2D, plane: PlaneTuple) -> PyResult<Path3D> {
+    let frame = frame(plane)?;
+    let at = |p: Vec2| frame.at(p.x, p.y);
+    let pieces = path
+        .curves
+        .iter()
+        .map(|curve| match &curve.segment {
+            Segment::Line { a, b } => Piece::Line(at(*a), at(*b)),
+            Segment::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => arc_piece(&frame, *center, *radius, *start, *sweep),
+            Segment::Circle {
+                center,
+                radius,
+                ccw,
+            } => arc_piece(&frame, *center, *radius, 0.0, if *ccw { TAU } else { -TAU }),
+            segment => {
+                let placed = segment.place(&frame);
+                match placed.curve {
+                    Curve::BSpline(s) => Piece::Spline(s),
+                    curve => Piece::Curve(curve, placed.range),
+                }
+            }
+        })
+        .collect();
+    Path3D::new(pieces)
+}
+
+/// An arc on `frame`'s plane; a clockwise one turns about the reversed normal.
+fn arc_piece(frame: &Frame, center: Vec2, radius: f64, start: f64, sweep: f64) -> Piece {
+    let (sin, cos) = start.sin_cos();
+    let turn = sweep.signum();
+    let circle = Circle {
+        frame: Frame {
+            origin: frame.at(center.x, center.y),
+            x: frame.x * cos + frame.y * sin,
+            y: (frame.y * cos - frame.x * sin) * turn,
+            z: frame.z * turn,
+        },
+        radius,
+    };
+    Piece::Arc(circle, sweep.abs())
+}
+
+#[pyfunction]
 fn _path3d(paths: Vec<PyRef<'_, Path3D>>) -> PyResult<Path3D> {
     let mut pieces: Vec<Piece> = Vec::new();
     let mut end: Option<Point3> = None;
@@ -208,25 +281,22 @@ fn _path3d(paths: Vec<PyRef<'_, Path3D>>) -> PyResult<Path3D> {
     Path3D::new(pieces)
 }
 
-/// springrep interpolates at chord-length parameters with the degree the point count allows:
-/// a cubic from four points on, a quadratic through three, a line through two.
+/// A spline of degree 3 or less stays a springrep B-spline unless it closes; others are NURBS.
 #[pyfunction]
-fn _spline(points: Vec<[f64; 3]>, degree: usize) -> PyResult<Path3D> {
-    if points.len() <= degree || !(1..=3).contains(&degree) {
-        return Err(PyValueError::new_err(
-            "spline3d needs a degree from 1 to 3 and more points than its degree",
-        ));
-    }
-    if degree != 3.min(points.len() - 1) {
-        return Err(KernelError::new_err(format!(
-            "spline3d: springrep interpolates {} points with degree {}, not {degree}",
-            points.len(),
-            3.min(points.len() - 1)
-        )));
-    }
-    let data: Vec<Vec3> = points.iter().map(|&[x, y, z]| Vec3::new(x, y, z)).collect();
-    let spline = BSpline::interpolate(&data).map_err(|error| kernel_error("spline", error))?;
-    Path3D::new(vec![Piece::Spline(spline)])
+fn _bspline3d(degree: usize, knots: Vec<f64>, poles: Vec<[f64; 3]>) -> PyResult<Path3D> {
+    let (Some(first), Some(last)) = (poles.first(), poles.last()) else {
+        return Err(PyValueError::new_err("a spline needs control points"));
+    };
+    let error = |error| kernel_error("spline", error);
+    let piece = if degree > 3 || first == last {
+        let ctrl = poles.iter().map(|&p| point(p)).collect();
+        let curve = NurbsCurve::new(degree, knots, ctrl, None).map_err(error)?;
+        Piece::Curve(Curve::Nurbs(Box::new(curve)), (0.0, 1.0))
+    } else {
+        let ctrl = poles.iter().map(|&[x, y, z]| Vec3::new(x, y, z)).collect();
+        Piece::Spline(BSpline::new(degree, knots, ctrl).map_err(error)?)
+    };
+    Path3D::new(vec![piece])
 }
 
 #[pyfunction]
@@ -419,8 +489,7 @@ fn planar_section(index: usize, path: &Path3D) -> PyResult<Section> {
     };
     let segments = pieces
         .iter()
-        .enumerate()
-        .map(|(i, piece)| {
+        .map(|piece| {
             let segment = match piece {
                 Piece::Line(a, b) => Segment::Line {
                     a: local(*a),
@@ -441,10 +510,57 @@ fn planar_section(index: usize, path: &Path3D) -> PyResult<Section> {
                         reversed: false,
                     }
                 }
+                Piece::Arc(c, angle) => {
+                    let d = c.frame.x;
+                    Segment::Arc {
+                        center: local(c.frame.origin),
+                        radius: c.radius,
+                        start: d.dot(frame.y).atan2(d.dot(frame.x)),
+                        sweep: angle.copysign(c.frame.z.dot(normal)),
+                    }
+                }
+                Piece::Curve(Curve::Ellipse(e), (t0, t1)) => {
+                    let d = e.frame.x;
+                    let turn = e.frame.z.dot(normal).signum();
+                    Segment::Ellipse {
+                        center: local(e.frame.origin),
+                        rotation: d.dot(frame.y).atan2(d.dot(frame.x)),
+                        major: e.major,
+                        minor: e.minor,
+                        start: turn * t0,
+                        sweep: turn * (t1 - t0),
+                    }
+                }
+                Piece::Curve(Curve::Nurbs(s), _) => {
+                    let ctrl = s
+                        .control_points()
+                        .iter()
+                        .map(|&c| {
+                            let q = local(c);
+                            Point3::new(q.x, q.y, 0.0)
+                        })
+                        .collect();
+                    let weights = s.weights().map(<[f64]>::to_vec);
+                    Segment::Nurbs {
+                        curve: NurbsCurve::new(s.degree(), s.knots().to_vec(), ctrl, weights)
+                            .map_err(|error| kernel_error("loft", error))?,
+                        reversed: false,
+                    }
+                }
+                Piece::Curve(..) => {
+                    return Err(KernelError::new_err(
+                        "loft: a section holds an unexpected curve; this is a solidfunc bug",
+                    ));
+                }
             };
-            Ok(NamedSegment::new(segment, format!("s{i}")))
+            Ok(segment)
         })
-        .collect::<PyResult<Vec<_>>>()?;
+        .collect::<PyResult<Vec<_>>>()?
+        .into_iter()
+        .flat_map(closable)
+        .enumerate()
+        .map(|(i, segment)| NamedSegment::new(segment, format!("s{i}")))
+        .collect();
     let sketch = Sketch {
         loops: vec![ProfileLoop { segments }],
     };
@@ -471,37 +587,47 @@ fn _loft_paths(py: Python<'_>, paths: Vec<PyRef<'_, Path3D>>, degree: u32) -> Py
     lofted(py, sections, degree)
 }
 
-/// A polyline as springrep's legs: straight runs, mitred where the heading turns. Collinear
+/// A path of lines and arcs as springrep's legs, mitred where the heading jumps. Collinear
 /// runs merge.
 fn legs(pieces: &[Piece]) -> Option<(Vec3, Vec<Leg>)> {
-    let mut runs: Vec<(Vec3, f64)> = Vec::new();
+    let mut out: Vec<Leg> = Vec::new();
+    let mut first = None;
+    let mut previous: Option<Vec3> = None;
     for piece in pieces {
-        let Piece::Line(a, b) = piece else {
-            return None;
+        let (t0, t1) = piece.domain();
+        let heading = piece.derivative(t0).unit()?;
+        let leg = match piece {
+            Piece::Line(a, b) => Leg::Line {
+                length: (*b - *a).norm(),
+            },
+            Piece::Arc(c, angle) => Leg::Arc {
+                radius: c.radius,
+                angle: *angle,
+                axis: c.frame.z,
+            },
+            Piece::Spline(_) | Piece::Curve(..) => return None,
         };
-        let d = *b - *a;
-        let (length, heading) = (d.norm(), d.unit()?);
-        match runs.last_mut() {
-            Some((h, l)) if h.cross(heading).norm() < 1e-12 && h.dot(heading) > 0.0 => {
-                *l += length;
+        first.get_or_insert(heading);
+        let turn = previous.map(|p| (p.cross(heading), p.dot(heading)));
+        match (turn, out.last_mut(), leg) {
+            (Some((cross, dot)), last, leg) if cross.norm() < SMOOTH && dot > 0.0 => {
+                match (last, leg) {
+                    (Some(Leg::Line { length }), Leg::Line { length: more }) => *length += more,
+                    _ => out.push(leg),
+                }
             }
-            _ => runs.push((heading, length)),
+            (Some((cross, dot)), _, leg) => {
+                out.push(Leg::Miter {
+                    angle: cross.norm().atan2(dot),
+                    axis: cross.unit()?,
+                });
+                out.push(leg);
+            }
+            (None, _, leg) => out.push(leg),
         }
+        previous = piece.derivative(t1).unit();
     }
-    let mut out = Vec::new();
-    for (i, &(heading, length)) in runs.iter().enumerate() {
-        if i > 0 {
-            let previous = runs[i - 1].0;
-            let turn = previous.cross(heading);
-            let angle = turn.norm().atan2(previous.dot(heading));
-            out.push(Leg::Miter {
-                angle,
-                axis: turn.unit()?,
-            });
-        }
-        out.push(Leg::Line { length });
-    }
-    Some((runs.first()?.0, out))
+    Some((first?, out))
 }
 
 #[pyfunction]
@@ -519,8 +645,8 @@ fn _sweep(py: Python<'_>, profile: &Profile, plane: PlaneTuple, path: &Path3D) -
     }
     let [piece] = path.pieces.as_slice() else {
         return Err(KernelError::new_err(
-            "sweep: the springrep backend sweeps along a polyline or a single spline, \
-             not a path of both",
+            "sweep: the springrep backend sweeps along lines and arcs, or along a \
+             single curve, not a path of both",
         ));
     };
     let curve = piece.curve()?;
@@ -541,8 +667,9 @@ fn _sweep(py: Python<'_>, profile: &Profile, plane: PlaneTuple, path: &Path3D) -
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Path3D>()?;
     module.add_function(wrap_pyfunction!(_polyline3d, module)?)?;
-    module.add_function(wrap_pyfunction!(_spline, module)?)?;
+    module.add_function(wrap_pyfunction!(_bspline3d, module)?)?;
     module.add_function(wrap_pyfunction!(_path3d, module)?)?;
+    module.add_function(wrap_pyfunction!(_place_path, module)?)?;
     module.add_function(wrap_pyfunction!(_revolve, module)?)?;
     module.add_function(wrap_pyfunction!(_loft, module)?)?;
     module.add_function(wrap_pyfunction!(_loft_paths, module)?)?;

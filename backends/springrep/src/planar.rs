@@ -5,7 +5,8 @@ use std::f64::consts::TAU;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
-use springrep::math::{Frame, Vec2};
+use springrep::geom::{BSpline, NurbsCurve};
+use springrep::math::{Frame, Point3, Vec2, Vec3};
 use springrep::profile::{NamedSegment, Profile as Sketch, ProfileLoop, Segment};
 use springrep::sweep;
 
@@ -33,6 +34,7 @@ impl Curve2D {
             Segment::Arc { radius, .. } | Segment::Circle { radius, .. } => {
                 format!("arc r={}", repr_number(*radius))
             }
+            Segment::Ellipse { .. } => "ellipse".to_string(),
             _ => "spline".to_string(),
         };
         format!(
@@ -46,7 +48,7 @@ impl Curve2D {
 /// An ordered chain of connected XY curves.
 #[pyclass(frozen, module = "solidfunc.planar")]
 pub(crate) struct Path2D {
-    curves: Vec<Curve2D>,
+    pub(crate) curves: Vec<Curve2D>,
     #[pyo3(get)]
     is_closed: bool,
 }
@@ -78,10 +80,32 @@ impl Path2D {
             segments: self
                 .curves
                 .iter()
+                .flat_map(|curve| closable(curve.segment.clone()))
                 .enumerate()
-                .map(|(i, curve)| NamedSegment::new(curve.segment.clone(), format!("s{i}")))
+                .map(|(i, segment)| NamedSegment::new(segment, format!("s{i}")))
                 .collect(),
         })
+    }
+}
+
+/// A segment as a loop can hold it: an arc of a whole turn, which springrep does not close by
+/// itself, as two halves.
+pub(crate) fn closable(segment: Segment) -> Vec<Segment> {
+    match segment {
+        Segment::Arc {
+            center,
+            radius,
+            start,
+            sweep,
+        } if sweep.abs() == TAU => [start, start + 0.5 * sweep]
+            .map(|start| Segment::Arc {
+                center,
+                radius,
+                start,
+                sweep: 0.5 * sweep,
+            })
+            .to_vec(),
+        segment => vec![segment],
     }
 }
 
@@ -165,6 +189,55 @@ fn _arc(center: [f64; 2], radius: f64, start: f64, sweep: f64) -> PyResult<Curve
         segment,
         start: first,
         end: last,
+    })
+}
+
+/// An ellipse from its own +X point. springrep's major axis is the longer one.
+#[pyfunction]
+fn _ellipse(center: [f64; 2], radius_x: f64, radius_y: f64, rotation: f64) -> Curve2D {
+    let [x, y] = center;
+    let start = (x + radius_x * rotation.cos(), y + radius_x * rotation.sin());
+    let quarter = if radius_y > radius_x { TAU / 4.0 } else { 0.0 };
+    Curve2D {
+        segment: Segment::Ellipse {
+            center: Vec2::new(x, y),
+            rotation: rotation + quarter,
+            major: radius_x.max(radius_y),
+            minor: radius_x.min(radius_y),
+            start: -quarter,
+            sweep: TAU,
+        },
+        start,
+        end: start,
+    }
+}
+
+/// A clamped B-spline. springrep's `BSpline` stops at degree 3 and closes a loop by itself only
+/// when periodic, so a higher degree or a closed curve is its `NurbsCurve`.
+#[pyfunction]
+fn _bspline(degree: usize, knots: Vec<f64>, poles: Vec<[f64; 2]>) -> PyResult<Curve2D> {
+    let (Some(&[x0, y0]), Some(&[x1, y1])) = (poles.first(), poles.last()) else {
+        return Err(PyValueError::new_err("a spline needs control points"));
+    };
+    let (start, end) = ((x0, y0), (x1, y1));
+    let error = |error| kernel_error("spline", error);
+    let segment = if degree > 3 || same_point(start, end) {
+        let ctrl = poles.iter().map(|&[x, y]| Point3::new(x, y, 0.0)).collect();
+        Segment::Nurbs {
+            curve: NurbsCurve::new(degree, knots, ctrl, None).map_err(error)?,
+            reversed: false,
+        }
+    } else {
+        let ctrl = poles.iter().map(|&[x, y]| Vec3::new(x, y, 0.0)).collect();
+        Segment::Spline {
+            curve: BSpline::new(degree, knots, ctrl).map_err(error)?,
+            reversed: false,
+        }
+    };
+    Ok(Curve2D {
+        segment,
+        start,
+        end,
     })
 }
 
@@ -298,6 +371,8 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Profile>()?;
     module.add_function(wrap_pyfunction!(_line, module)?)?;
     module.add_function(wrap_pyfunction!(_arc, module)?)?;
+    module.add_function(wrap_pyfunction!(_ellipse, module)?)?;
+    module.add_function(wrap_pyfunction!(_bspline, module)?)?;
     module.add_function(wrap_pyfunction!(_path, module)?)?;
     module.add_function(wrap_pyfunction!(_profile, module)?)?;
     module.add_function(wrap_pyfunction!(_extrude, module)?)?;

@@ -6,10 +6,7 @@ opaque and operations leave their inputs unchanged.
 
 from importlib.metadata import version
 
-from . import (
-    _kernel,  # noqa: F401  (first: it selects the kernel extension)
-    planar,
-)
+from . import _kernel  # noqa: F401  (first: it selects the kernel extension)
 from ._api import (
     Bounds,
     Point3D,
@@ -36,39 +33,39 @@ from ._core import (
     EmptyResultError,
     Face,
     KernelError,
-    Path3D,
-    Profile,
     Shape,
     Vertex,
 )
-from ._frame import Plane, place
-from ._interface import import_shape
-from ._kinds import EdgeKind, FaceKind
-from ._mesh import Mesh, tessellate
-from ._modeling import loft, path3d, polyline3d, revolve, spline3d, sweep
-from ._topology import chamfer, edges, faces, fillet, shell, vertices
-from .planar import (
-    Boundary,
-    Curve2D,
-    Path2D,
+from ._curves import (
+    Curve,
+    Path,
     Point2D,
+    Profile,
     arc,
+    arc_through,
+    bezier,
     circle,
-    extrude,
+    ellipse,
     line,
     path,
     polygon,
     polyline,
     profile,
     rectangle,
+    spline,
 )
+from ._frame import Plane
+from ._interface import import_shape
+from ._kinds import EdgeKind, FaceKind
+from ._mesh import Mesh, tessellate
+from ._modeling import extrude, loft, place, revolve, sweep
+from ._topology import chamfer, edges, faces, fillet, shell, vertices
 
 __version__ = version("solidfunc")
 
 __all__ = [
-    "Boundary",
     "Bounds",
-    "Curve2D",
+    "Curve",
     "Edge",
     "EdgeKind",
     "EmptyResultError",
@@ -76,8 +73,7 @@ __all__ = [
     "FaceKind",
     "KernelError",
     "Mesh",
-    "Path2D",
-    "Path3D",
+    "Path",
     "Plane",
     "Point2D",
     "Point3D",
@@ -86,7 +82,9 @@ __all__ = [
     "Vertex",
     "__version__",
     "arc",
+    "arc_through",
     "area",
+    "bezier",
     "bounds",
     "box",
     "centroid",
@@ -96,6 +94,7 @@ __all__ = [
     "cylinder",
     "difference",
     "edges",
+    "ellipse",
     "export_step",
     "extrude",
     "faces",
@@ -108,18 +107,15 @@ __all__ = [
     "mirror",
     "path",
     "place",
-    "planar",
     "polygon",
     "polyline",
-    "path3d",
-    "polyline3d",
     "profile",
     "rectangle",
     "revolve",
     "rotate",
     "shell",
     "sphere",
-    "spline3d",
+    "spline",
     "sweep",
     "tessellate",
     "torus",

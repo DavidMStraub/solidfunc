@@ -1,11 +1,10 @@
-"""Rigid frames for placing XY geometry and shapes in model space."""
+"""Planes: rigid frames to draw curves on and to place shapes onto."""
 
 from dataclasses import dataclass, replace
 from math import hypot, isfinite
 
-from . import _core
 from ._api import Point3D
-from ._core import Face, Shape
+from ._core import Face
 
 
 def _vector(value: Point3D) -> Point3D:
@@ -22,7 +21,7 @@ def _unit(value: Point3D) -> Point3D:
         raise ValueError("plane directions must be nonzero and independent")
     x, y, z = x / scale, y / scale, z / scale
     length = hypot(x, y, z)
-    return x / length, y / length, z / length
+    return x / length + 0.0, y / length + 0.0, z / length + 0.0  # no -0.0
 
 
 def _cross(a: Point3D, b: Point3D) -> Point3D:
@@ -33,7 +32,7 @@ def _cross(a: Point3D, b: Point3D) -> Point3D:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Plane:
-    """Right-handed coordinate frame for a profile.
+    """A right-handed coordinate frame to draw on or to place onto.
 
     Supply ``origin`` in world millimetres. ``x_dir`` fixes the positive
     local X direction. ``y_dir`` determines the positive side of local Y
@@ -121,15 +120,9 @@ class Plane:
         )
 
 
-def place(shape: Shape, plane: Plane, /) -> Shape:
-    """Return a copy of ``shape`` carried from world XY onto ``plane``.
-
-    The world origin moves to ``plane.origin`` and the world X, Y, and Z
-    axes turn onto the plane's X direction, Y direction, and normal. A
-    primitive built at the origin therefore lands centred on the plane with
-    its base on it, for example ``place(stud, Plane.from_face(top))``.
-    """
-    return _core._place(shape, plane.origin, plane.x_dir, plane.y_dir, plane.normal)
+def _plane_tuple(plane: Plane) -> tuple[Point3D, Point3D, Point3D]:
+    """A plane as the kernels take it: origin, X direction, and Y direction."""
+    return plane.origin, plane.x_dir, plane.y_dir
 
 
 _XY = Plane()

@@ -8,15 +8,29 @@ use pyo3::types::PyTuple;
 use solidcore_ops::prism::{
     extrude_planar_regions, loop_placement, region_area, LoopPlacement, EXTRUDE_TOLERANCE,
 };
-use solidcore_record::{Loop2, Region2, Seg2, Vec2};
+use solidcore_ops::sweep::{self, Curve};
+use solidcore_ops::{boolean::boolean, spline, Body, BooleanOp, Error, Result};
+use solidcore_record::{Loop2, Plane, Region2, Seg2, Vec2, MAX_BEZIER_CTRL};
 
 use crate::{kernel_error, repr_count, repr_number, repr_point, Shape};
+
+/// A planar NURBS curve: control points (x, y, weight) and clamped knots.
+#[derive(Clone)]
+struct Nurbs2 {
+    degree: usize,
+    knots: Vec<f64>,
+    points: Vec<[f64; 3]>,
+    kind: &'static str,
+}
 
 /// A directed XY curve. Its start and end are (x, y) coordinates in mm.
 #[pyclass(frozen, module = "solidfunc.planar")]
 #[derive(Clone)]
-struct Curve2D {
-    segment: Seg2,
+pub(super) struct Curve2D {
+    /// The kernel's profile segments, end to end: one, or a spline's or an ellipse's pieces.
+    segments: Vec<Seg2>,
+    /// The whole curve where it is not one segment.
+    nurbs: Option<Nurbs2>,
     #[pyo3(get)]
     start: (f64, f64),
     #[pyo3(get)]
@@ -26,11 +40,10 @@ struct Curve2D {
 #[pymethods]
 impl Curve2D {
     fn __repr__(&self) -> String {
-        let kind = match self.segment {
-            Seg2::Line { .. } => "line".to_string(),
-            Seg2::Arc { radius, .. } => format!("arc r={}", repr_number(radius)),
-            Seg2::Cubic { .. } | Seg2::Bezier { .. } => "spline".to_string(),
-            Seg2::Conic { .. } => "conic".to_string(),
+        let kind = match (&self.nurbs, self.segments.first()) {
+            (Some(nurbs), _) => nurbs.kind.to_string(),
+            (None, Some(Seg2::Arc { radius, .. })) => format!("arc r={}", repr_number(*radius)),
+            _ => "line".to_string(),
         };
         format!(
             "<Curve2D {kind}, {} to {}>",
@@ -43,7 +56,7 @@ impl Curve2D {
 /// An ordered chain of connected XY curves.
 #[pyclass(frozen, module = "solidfunc.planar")]
 pub(super) struct Path2D {
-    curves: Vec<Curve2D>,
+    pub(super) curves: Vec<Curve2D>,
     #[pyo3(get)]
     is_closed: bool,
 }
@@ -65,6 +78,33 @@ impl Path2D {
     }
 }
 
+impl Curve2D {
+    /// This curve on `plane`, as one spatial curve.
+    pub(super) fn placed(&self, plane: &Plane) -> Option<Curve> {
+        let Some(nurbs) = &self.nurbs else {
+            return Curve::from_seg2(self.segments.first()?, plane);
+        };
+        let (o, x, y) = (plane.origin, plane.x, plane.y);
+        let points = nurbs
+            .points
+            .iter()
+            .map(|&[u, v, w]| {
+                [
+                    o.x + u * x.x + v * y.x,
+                    o.y + u * x.y + v * y.y,
+                    o.z + u * x.z + v * y.z,
+                    w,
+                ]
+            })
+            .collect();
+        Some(Curve::Nurbs {
+            degree: nurbs.degree,
+            points,
+            knots: nurbs.knots.clone(),
+        })
+    }
+}
+
 impl Path2D {
     pub(super) fn as_loop(&self) -> PyResult<Loop2> {
         if !self.is_closed {
@@ -73,7 +113,11 @@ impl Path2D {
             ));
         }
         Ok(Loop2 {
-            segs: self.curves.iter().map(|curve| curve.segment).collect(),
+            segs: self
+                .curves
+                .iter()
+                .flat_map(|curve| curve.segments.iter().copied())
+                .collect(),
         })
     }
 }
@@ -82,6 +126,34 @@ impl Path2D {
 #[pyclass(frozen, module = "solidfunc")]
 pub(super) struct Profile {
     pub(super) region: Region2,
+    /// The outer boundary, then the holes, as drawn: a spline or an ellipse as one curve, where
+    /// `region` has its pieces.
+    loops: Vec<Vec<Curve2D>>,
+}
+
+impl Profile {
+    /// Every boundary on `plane`, the outer one first, each curve whole.
+    pub(super) fn placed(&self, plane: &Plane) -> Result<Vec<Vec<Curve>>> {
+        self.loops
+            .iter()
+            .map(|curves| {
+                curves
+                    .iter()
+                    // `arc()` already refuses the zero-sweep arcs the kernel cannot place.
+                    .map(|curve| {
+                        curve.placed(plane).ok_or(Error::Refused {
+                            operation: "profile placement",
+                            reason: "a profile curve cannot be placed; this is a solidfunc bug",
+                        })
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn has_freeform(&self) -> bool {
+        self.loops.iter().flatten().any(|c| c.nurbs.is_some())
+    }
 }
 
 #[pymethods]
@@ -110,10 +182,11 @@ fn _line(start: (f64, f64), end: (f64, f64)) -> PyResult<Curve2D> {
         ));
     }
     Ok(Curve2D {
-        segment: Seg2::Line {
+        segments: vec![Seg2::Line {
             a: Vec2::new(start.0, start.1),
             b: Vec2::new(end.0, end.1),
-        },
+        }],
+        nurbs: None,
         start,
         end,
     })
@@ -146,14 +219,122 @@ fn _arc(center: [f64; 2], radius: f64, start: f64, sweep: f64) -> PyResult<Curve
         return Err(PyValueError::new_err("arc endpoints must be finite"));
     }
     Ok(Curve2D {
-        segment: Seg2::Arc {
+        segments: vec![Seg2::Arc {
             center: Vec2::from(center),
             radius,
             start,
             sweep,
-        },
+        }],
+        nurbs: None,
         start: first,
         end: last,
+    })
+}
+
+/// An ellipse as four exact conic arcs, a quarter each, from its own +X point.
+#[pyfunction]
+fn _ellipse(center: [f64; 2], radius_x: f64, radius_y: f64, rotation: f64) -> Curve2D {
+    let (sin, cos) = rotation.sin_cos();
+    let at = |x: f64, y: f64| {
+        let (x, y) = (x * radius_x, y * radius_y);
+        [center[0] + x * cos - y * sin, center[1] + x * sin + y * cos]
+    };
+    let w = std::f64::consts::FRAC_1_SQRT_2;
+    let ends = [at(1.0, 0.0), at(0.0, 1.0), at(-1.0, 0.0), at(0.0, -1.0)];
+    let apexes = [at(1.0, 1.0), at(-1.0, 1.0), at(-1.0, -1.0), at(1.0, -1.0)];
+    let mut points = Vec::with_capacity(9);
+    let mut segments = Vec::with_capacity(4);
+    for i in 0..4 {
+        let (a, apex, b) = (ends[i], apexes[i], ends[(i + 1) % 4]);
+        points.extend([[a[0], a[1], 1.0], [apex[0], apex[1], w]]);
+        segments.push(Seg2::Conic {
+            a: a.into(),
+            apex: apex.into(),
+            b: b.into(),
+            w,
+        });
+    }
+    let [x, y] = ends[0];
+    points.push([x, y, 1.0]);
+    Curve2D {
+        segments,
+        nurbs: Some(Nurbs2 {
+            degree: 2,
+            knots: vec![0., 0., 0., 1., 1., 2., 2., 3., 3., 4., 4., 4.],
+            points,
+            kind: "ellipse",
+        }),
+        start: (x, y),
+        end: (x, y),
+    }
+}
+
+/// One Bézier piece as a profile segment.
+fn bezier_segment(points: &[[f64; 2]]) -> Option<Seg2> {
+    Some(match *points {
+        [a, b] => Seg2::Line {
+            a: a.into(),
+            b: b.into(),
+        },
+        [a, apex, b] => Seg2::Conic {
+            a: a.into(),
+            apex: apex.into(),
+            b: b.into(),
+            w: 1.0,
+        },
+        [p0, p1, p2, p3] => Seg2::Cubic {
+            p0: p0.into(),
+            p1: p1.into(),
+            p2: p2.into(),
+            p3: p3.into(),
+        },
+        _ => {
+            let mut p = [Vec2::new(0.0, 0.0); MAX_BEZIER_CTRL];
+            if points.len() > p.len() {
+                return None;
+            }
+            for (to, &from) in p.iter_mut().zip(points) {
+                *to = from.into();
+            }
+            Seg2::Bezier {
+                n: u8::try_from(points.len() - 1).ok()?,
+                p,
+            }
+        }
+    })
+}
+
+#[pyfunction]
+fn _bspline(degree: usize, knots: Vec<f64>, poles: Vec<[f64; 2]>) -> PyResult<Curve2D> {
+    let pieces = spline::spline(degree, &knots, &poles)
+        .and_then(|whole| spline::bezier_pieces(&whole))
+        .and_then(|pieces| match pieces.as_slice() {
+            // The kernel refuses a segment that ends where it starts.
+            [loop_] if poles.first() == poles.last() => {
+                spline::split(loop_, 0.5).map(|(a, b)| vec![a, b])
+            }
+            _ => Ok(pieces),
+        })
+        .map_err(|error| kernel_error("spline", error))?;
+    let segments = pieces
+        .iter()
+        .map(|piece| bezier_segment(&spline::control(piece)))
+        .collect::<Option<Vec<_>>>();
+    let (Some(segments), Some(&[x0, y0]), Some(&[x1, y1])) =
+        (segments, poles.first(), poles.last())
+    else {
+        return Err(PyValueError::new_err("the spline's degree is too high"));
+    };
+    Ok(Curve2D {
+        segments,
+        nurbs: Some(Nurbs2 {
+            degree,
+            knots,
+            points: poles.iter().map(|&[x, y]| [x, y, 1.0]).collect(),
+            kind: "spline",
+        }),
+        start: (x0, y0),
+        end: (x1, y1),
     })
 }
 
@@ -176,22 +357,109 @@ fn _path(curves: Vec<PyRef<'_, Curve2D>>) -> PyResult<Path2D> {
     })
 }
 
-fn checked_profile(operation: &str, region: Region2) -> PyResult<Profile> {
-    let area = region_area(&region).map_err(|error| kernel_error(operation, error))?;
+fn check_area(operation: &str, region: &Region2) -> PyResult<()> {
+    let area = region_area(region).map_err(|error| kernel_error(operation, error))?;
     if area.sign().is_none() {
         return Err(PyValueError::new_err(format!(
             "{operation} requires a nonzero signed area"
         )));
     }
-    Ok(Profile { region })
+    Ok(())
+}
+
+/// The point at `t` in [0, 1] of a Bézier with control points (x, y, weight).
+fn bezier_point(mut p: Vec<[f64; 3]>, t: f64) -> [f64; 2] {
+    for [x, y, w] in &mut p {
+        *x *= *w;
+        *y *= *w;
+    }
+    while p.len() > 1 {
+        p = p
+            .windows(2)
+            .map(|q| std::array::from_fn(|k| q[0][k] * (1.0 - t) + q[1][k] * t))
+            .collect();
+    }
+    let [x, y, w] = p[0];
+    [x / w, y / w]
+}
+
+/// Points along a segment from its start, its end left out.
+fn samples(segment: &Seg2) -> Vec<[f64; 2]> {
+    let one = |p: Vec2| [p.x, p.y, 1.0];
+    let control = match *segment {
+        Seg2::Line { a, .. } => return vec![[a.x, a.y]],
+        Seg2::Arc {
+            center,
+            radius,
+            start,
+            sweep,
+        } => {
+            return (0..64)
+                .map(|k| start + sweep * f64::from(k) / 64.0)
+                .map(|u| [center.x + radius * u.cos(), center.y + radius * u.sin()])
+                .collect()
+        }
+        Seg2::Cubic { p0, p1, p2, p3 } => [p0, p1, p2, p3].map(one).to_vec(),
+        Seg2::Conic { a, apex, b, w } => vec![one(a), [apex.x, apex.y, w], one(b)],
+        Seg2::Bezier { n, p } => p[..=usize::from(n)].iter().copied().map(one).collect(),
+    };
+    (0..32)
+        .map(|k| bezier_point(control.clone(), f64::from(k) / 32.0))
+        .collect()
+}
+
+/// Where `lp` lies against `other`. The kernel decides it for lines and arcs only, so loops with
+/// splines or conics are compared as dense polygons; loops that meet give `None`.
+fn placement(lp: &Loop2, other: &Loop2) -> Option<LoopPlacement> {
+    let analytic = |lp: &Loop2| {
+        lp.segs
+            .iter()
+            .all(|s| matches!(s, Seg2::Line { .. } | Seg2::Arc { .. }))
+    };
+    if analytic(lp) && analytic(other) {
+        return loop_placement(lp, other, EXTRUDE_TOLERANCE);
+    }
+    let polygon = |lp: &Loop2| lp.segs.iter().flat_map(samples).collect::<Vec<_>>();
+    let (a, b) = (polygon(lp), polygon(other));
+    let sides = |p: &[[f64; 2]]| {
+        (0..p.len())
+            .map(|i| (p[i], p[(i + 1) % p.len()]))
+            .collect::<Vec<_>>()
+    };
+    let cross = |o: [f64; 2], p: [f64; 2], q: [f64; 2]| {
+        (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
+    };
+    let theirs = sides(&b);
+    for (p, p2) in sides(&a) {
+        for &(q, q2) in &theirs {
+            if cross(p, p2, q) * cross(p, p2, q2) <= 0.0
+                && cross(q, q2, p) * cross(q, q2, p2) <= 0.0
+            {
+                return None;
+            }
+        }
+    }
+    // Nothing crosses, so one point decides: count the sides a ray along +x meets.
+    let p = a[0];
+    let hits = theirs
+        .iter()
+        .filter(|(q, q2)| (q[1] > p[1]) != (q2[1] > p[1]))
+        .filter(|(q, q2)| p[0] < q[0] + (p[1] - q[1]) / (q2[1] - q[1]) * (q2[0] - q[0]))
+        .count();
+    Some(if hits % 2 == 1 {
+        LoopPlacement::Inside
+    } else {
+        LoopPlacement::Outside
+    })
 }
 
 #[pyfunction]
 fn _profile(outer: &Path2D, holes: Vec<PyRef<'_, Path2D>>) -> PyResult<Profile> {
+    let mut drawn = vec![outer.curves.clone()];
     let outer = outer.as_loop()?;
     let mut loops = Vec::with_capacity(holes.len());
-    let placement = |a: &Loop2, b: &Loop2| loop_placement(a, b, EXTRUDE_TOLERANCE);
     for hole in holes {
+        drawn.push(hole.curves.clone());
         let hole = hole.as_loop()?;
         if placement(&hole, &outer) != Some(LoopPlacement::Inside) {
             return Err(PyValueError::new_err(
@@ -209,27 +477,44 @@ fn _profile(outer: &Path2D, holes: Vec<PyRef<'_, Path2D>>) -> PyResult<Profile> 
 
     // The kernel normalizes winding for extrusion. Check the area of each boundary
     // separately so the caller can supply any winding.
+    let alone = |outer: &Loop2| Region2 {
+        outer: outer.clone(),
+        holes: Vec::new(),
+    };
     for hole in &loops {
-        checked_profile(
-            "profile hole",
-            Region2 {
-                outer: hole.clone(),
-                holes: Vec::new(),
-            },
-        )?;
+        check_area("profile hole", &alone(hole))?;
     }
-    checked_profile(
-        "profile",
-        Region2 {
+    check_area("profile", &alone(&outer))?;
+    Ok(Profile {
+        region: Region2 {
             outer,
-            holes: Vec::new(),
+            holes: loops,
         },
-    )
-    .map(|mut profile| {
-        profile.region.holes = loops;
-        profile
+        loops: drawn,
     })
 }
+
+/// A prism on whole curves, so that a spline or an ellipse sweeps one wall: the kernel's region
+/// prism makes one for each of its pieces. Holes are cut out.
+fn extrude_whole(profile: &Profile, plane: &Plane, distance: f64) -> Result<Body> {
+    let (x, y) = (plane.x, plane.y);
+    let normal = [
+        x.y * y.z - x.z * y.y,
+        x.z * y.x - x.x * y.z,
+        x.x * y.y - x.y * y.x,
+    ]
+    .map(|c| c * distance.signum());
+    let mut bodies = profile.placed(plane)?.into_iter().map(|curves| {
+        let corner = sweep::DraftCorner::Curvature;
+        sweep::extrude(&curves, normal, distance.abs(), 0.0, corner, true)
+    });
+    let mut body = bodies.next().ok_or(Error::Empty)??;
+    for hole in bodies {
+        body = boolean(body, hole?, BooleanOp::Subtract)?.ok_or(Error::Empty)?;
+    }
+    Ok(body)
+}
+
 #[pyfunction]
 fn _extrude(
     py: Python<'_>,
@@ -240,9 +525,13 @@ fn _extrude(
     if !distance.is_finite() || distance == 0.0 {
         return Err(PyValueError::new_err("distance must be finite and nonzero"));
     }
+    let plane = crate::modeling::plane(plane);
     py.detach(|| {
+        if profile.has_freeform() {
+            return extrude_whole(profile, &plane, distance);
+        }
         extrude_planar_regions(
-            &crate::modeling::plane(plane),
+            &plane,
             std::slice::from_ref(&profile.region),
             distance.min(0.0),
             distance.max(0.0),
@@ -258,6 +547,8 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Profile>()?;
     module.add_function(wrap_pyfunction!(_line, module)?)?;
     module.add_function(wrap_pyfunction!(_arc, module)?)?;
+    module.add_function(wrap_pyfunction!(_ellipse, module)?)?;
+    module.add_function(wrap_pyfunction!(_bspline, module)?)?;
     module.add_function(wrap_pyfunction!(_path, module)?)?;
     module.add_function(wrap_pyfunction!(_profile, module)?)?;
     module.add_function(wrap_pyfunction!(_extrude, module)?)?;

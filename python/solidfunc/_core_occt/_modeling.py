@@ -3,15 +3,11 @@
 from __future__ import annotations
 
 import math
-from bisect import bisect_right
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
 from typing import final
 
-import numpy as np
 from nanocct.BRepAlgoAPI import BRepAlgoAPI_Cut
 from nanocct.BRepBuilderAPI import (
-    BRepBuilderAPI_MakeEdge,
     BRepBuilderAPI_MakeWire,
     BRepBuilderAPI_TransitionMode,
 )
@@ -20,10 +16,8 @@ from nanocct.BRepOffsetAPI import (
     BRepOffsetAPI_ThruSections,
 )
 from nanocct.BRepPrimAPI import BRepPrimAPI_MakeRevol
-from nanocct.Geom import Geom_BSplineCurve
-from nanocct.gp import gp_Ax1, gp_Pnt
-from nanocct.NCollection import NCollection_Array1
-from nanocct.TopoDS import TopoDS_Edge, TopoDS_Shape, TopoDS_Wire
+from nanocct.gp import gp_Ax1
+from nanocct.TopoDS import TopoDS_Shape, TopoDS_Wire
 
 from ._base import (
     JOIN_TOLERANCE,
@@ -35,158 +29,33 @@ from ._base import (
     pnt,
     repr_count,
 )
-from ._planar import PlaneTuple, Profile, placement
-
-Point = tuple[float, float, float]
-
-
-@dataclass(frozen=True)
-class _Spline:
-    """A clamped, nonrational B-spline on [0, 1]."""
-
-    degree: int
-    knots: tuple[float, ...]
-    poles: tuple[Point, ...]
-
-    def _span(self, t: float) -> int:
-        p, n = self.degree, len(self.poles) - 1
-        if t >= self.knots[n + 1]:
-            return n
-        return max(p, bisect_right(self.knots, t) - 1)
-
-    def _basis(self, span: int, t: float, degree: int) -> list[float]:
-        """The nonzero basis functions of ``degree`` at ``t`` (The NURBS Book, A2.2)."""
-        u = self.knots
-        n = [1.0] + [0.0] * degree
-        left = [0.0] * (degree + 1)
-        right = [0.0] * (degree + 1)
-        for j in range(1, degree + 1):
-            left[j] = t - u[span + 1 - j]
-            right[j] = u[span + j] - t
-            saved = 0.0
-            for r in range(j):
-                temp = n[r] / (right[r + 1] + left[j - r])
-                n[r] = saved + right[r + 1] * temp
-                saved = left[j - r] * temp
-            n[j] = saved
-        return n
-
-    def point(self, t: float) -> Point:
-        span = self._span(t)
-        basis = self._basis(span, t, self.degree)
-        return _combine(basis, self.poles[span - self.degree : span + 1])
-
-    def derivative(self, t: float) -> Point:
-        """The first derivative: one degree lower, on the pole differences."""
-        p, u, c = self.degree, self.knots, self.poles
-        span = self._span(t)
-        basis = self._basis(span, t, p - 1)
-        total = [0.0, 0.0, 0.0]
-        for i in range(p):
-            k = span - p + 1 + i
-            scale = p / (u[k + p] - u[k])
-            for axis in range(3):
-                total[axis] += basis[i] * scale * (c[k][axis] - c[k - 1][axis])
-        return (total[0], total[1], total[2])
-
-    def with_pole(self, index: int, p: Point) -> _Spline:
-        poles = list(self.poles)
-        poles[index] = p
-        return replace(self, poles=tuple(poles))
-
-    def curve(self) -> Geom_BSplineCurve:
-        distinct = sorted(set(self.knots))
-        poles = NCollection_Array1[gp_Pnt](1, len(self.poles))
-        for i, p in enumerate(self.poles, 1):
-            poles.SetValue(i, pnt(p))
-        knots = NCollection_Array1[float](1, len(distinct))
-        mults = NCollection_Array1[int](1, len(distinct))
-        for i, k in enumerate(distinct, 1):
-            knots.SetValue(i, k)
-            mults.SetValue(i, self.knots.count(k))
-        return Geom_BSplineCurve(poles, knots, mults, self.degree)
+from ._curves import Conic, Line, Piece, Point, Spline
+from ._planar import Path2D, PlaneTuple, Profile, placement
 
 
-def _combine(weights: Sequence[float], points: Sequence[Point]) -> Point:
-    return (
-        sum(w * p[0] for w, p in zip(weights, points, strict=True)),
-        sum(w * p[1] for w, p in zip(weights, points, strict=True)),
-        sum(w * p[2] for w, p in zip(weights, points, strict=True)),
-    )
-
-
-def _interpolate(points: Sequence[Point], degree: int) -> _Spline:
-    """The clamped B-spline of ``degree`` through ``points``, each at its share of the
-    polygon's length (chord-length parameters), with averaged knots: global
-    interpolation as in The NURBS Book, §9.2.1, as SolidCore fits it."""
-    data = np.asarray(points, dtype=float)
-    chords = np.linalg.norm(np.diff(data, axis=0), axis=1)
-    params = np.concatenate(([0.0], np.cumsum(chords))) / chords.sum()
-    n, p = len(points) - 1, degree
-    interior = [float(params[j : j + p].mean()) for j in range(1, n - p + 1)]
-    knots = (0.0,) * (p + 1) + tuple(interior) + (1.0,) * (p + 1)
-    shape = _Spline(p, knots, tuple((0.0, 0.0, 0.0) for _ in points))
-    matrix = np.zeros((n + 1, n + 1))
-    for row, t in enumerate(params):
-        span = shape._span(float(t))
-        matrix[row, span - p : span + 1] = shape._basis(span, float(t), p)
-    try:
-        poles = np.linalg.solve(matrix, data)
-    except np.linalg.LinAlgError as error:
-        raise KernelError(f"spline: {error}") from error
-    return replace(
-        shape, poles=tuple((float(x), float(y), float(z)) for x, y, z in poles)
-    )
-
-
-@dataclass(frozen=True)
-class _Line:
-    a: Point
-    b: Point
-
-    def point(self, t: float) -> Point:
-        a, b = self.a, self.b
-        return (
-            a[0] + (b[0] - a[0]) * t,
-            a[1] + (b[1] - a[1]) * t,
-            a[2] + (b[2] - a[2]) * t,
-        )
-
-    def derivative(self, t: float) -> Point:
-        a, b = self.a, self.b
-        return (b[0] - a[0], b[1] - a[1], b[2] - a[2])
-
-
-_Piece = _Line | _Spline
-
-
-def _start(piece: _Piece) -> Point:
+def _start(piece: Piece) -> Point:
     return piece.point(0.0)
 
 
-def _end(piece: _Piece) -> Point:
+def _end(piece: Piece) -> Point:
     return piece.point(1.0)
 
 
-def _snapped(piece: _Piece, p: Point, *, at_end: bool) -> _Piece:
-    if isinstance(piece, _Line):
-        return _Line(piece.a, p) if at_end else _Line(p, piece.b)
+def _snapped(piece: Piece, p: Point, *, at_end: bool) -> Piece:
+    if isinstance(piece, Conic):
+        return piece  # an arc keeps its shape
+    if isinstance(piece, Line):
+        return Line(piece.a, p) if at_end else Line(p, piece.b)
     return piece.with_pole(len(piece.poles) - 1 if at_end else 0, p)
-
-
-def _edge(piece: _Piece) -> TopoDS_Edge:
-    if isinstance(piece, _Line):
-        return BRepBuilderAPI_MakeEdge(pnt(piece.a), pnt(piece.b)).Edge()
-    return BRepBuilderAPI_MakeEdge(piece.curve()).Edge()
 
 
 @final
 class Path3D:
-    """A connected spatial path. Construct it with polyline3d, spline3d, or path3d."""
+    """A connected spatial path, built from solidfunc's curves."""
 
     __slots__ = ("_is_closed", "pieces")
 
-    def __init__(self, pieces: tuple[_Piece, ...]) -> None:
+    def __init__(self, pieces: tuple[Piece, ...]) -> None:
         if not pieces:
             raise ValueError("path needs at least one curve")
         self.pieces = pieces
@@ -202,7 +71,7 @@ class Path3D:
         state = "closed" if self._is_closed else "open"
         return f"<Path3D {state}, {repr_count(len(self.pieces), 'curve')}>"
 
-    def _locate(self, fraction: float) -> tuple[_Piece, float]:
+    def _locate(self, fraction: float) -> tuple[Piece, float]:
         if not 0 <= fraction <= 1:
             raise ValueError("path parameter must be between 0 and 1")
         scaled = fraction * len(self.pieces)
@@ -222,12 +91,14 @@ class Path3D:
         return (d[0] / length, d[1] / length, d[2] / length)
 
     def samples(self, per_span: int) -> list[Point]:
-        """Points along the path with its end: one per line, ``per_span`` per knot
-        span of a spline."""
+        """Points along the path with its end: one per line, ``per_span`` per arc
+        or knot span of a spline."""
         points: list[Point] = []
         for piece in self.pieces:
-            if isinstance(piece, _Line):
+            if isinstance(piece, Line):
                 count = 1
+            elif isinstance(piece, Conic):
+                count = per_span
             else:
                 spans = sum(
                     1
@@ -242,7 +113,7 @@ class Path3D:
     def wire(self) -> TopoDS_Wire:
         make = BRepBuilderAPI_MakeWire()
         for piece in self.pieces:
-            make.Add(_edge(piece))
+            make.Add(piece.edge())
         return make.Wire()
 
 
@@ -255,11 +126,16 @@ def _polyline3d(points: list[Point]) -> Path3D:
     points = [(p[0], p[1], p[2]) for p in points]
     if any(a == b for a, b in zip(points, points[1:], strict=False)):
         raise ValueError("polyline3d has consecutive duplicate points")
-    return Path3D(tuple(_Line(a, b) for a, b in zip(points, points[1:], strict=False)))
+    return Path3D(tuple(Line(a, b) for a, b in zip(points, points[1:], strict=False)))
+
+
+def _place_path(path: Path2D, plane: PlaneTuple) -> Path3D:
+    place = placement(plane)
+    return Path3D(tuple(curve.placed(place) for curve in path.curves))
 
 
 def _path3d(paths: list[Path3D]) -> Path3D:
-    pieces: list[_Piece] = []
+    pieces: list[Piece] = []
     end: Point | None = None
     for index, path in enumerate(paths):
         start = _start(path.pieces[0])
@@ -281,20 +157,13 @@ def _path3d(paths: list[Path3D]) -> Path3D:
     return Path3D(tuple(pieces))
 
 
-def _spline(points: list[Point], degree: int) -> Path3D:
-    if (
-        len(points) < 2
-        or not 1 <= degree <= 3
-        or degree >= len(points)
-        or not all(math.isfinite(c) for p in points for c in p)
-    ):
+def _bspline3d(degree: int, knots: list[float], poles: list[Point]) -> Path3D:
+    if len(poles) <= degree or len(knots) != len(poles) + degree + 1:
         raise ValueError(
-            "spline3d needs a degree from 1 to 3 and more points than its degree"
+            "a spline needs more control points than its degree, and matching knots"
         )
-    points = [(p[0], p[1], p[2]) for p in points]
-    if any(a == b for a, b in zip(points, points[1:], strict=False)):
-        raise ValueError("spline3d has consecutive duplicate points")
-    return Path3D((_interpolate(points, degree),))
+    points = tuple((float(x), float(y), float(z)) for x, y, z in poles)
+    return Path3D((Spline(degree, tuple(knots), points),))
 
 
 def _revolve(
@@ -415,8 +284,22 @@ def _pipe(spine: TopoDS_Wire, section: TopoDS_Wire) -> TopoDS_Shape:
     return pipe.Shape()
 
 
+def _check_corners(path: Path3D) -> None:
+    """Refuse an arc that starts or ends at a sharp corner: OCCT mitres it into a valid
+    solid with part of the arc's volume missing."""
+    for a, b in zip(path.pieces, path.pieces[1:], strict=False):
+        if isinstance(a, Conic) or isinstance(b, Conic):
+            u, v = a.derivative(1.0), b.derivative(0.0)
+            cosine = sum(p * q for p, q in zip(u, v, strict=True)) / (
+                math.hypot(*u) * math.hypot(*v)
+            )
+            if cosine < 1 - 1e-9:
+                raise KernelError("sweep: an arc must join its neighbours smoothly")
+
+
 def _sweep(profile: Profile, plane: PlaneTuple, path: Path3D) -> Shape:
     place = placement(plane)
+    _check_corners(path)
 
     def build() -> TopoDS_Shape:
         spine = path.wire()

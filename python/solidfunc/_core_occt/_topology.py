@@ -39,6 +39,7 @@ from ._base import (
     shape_list,
     triple,
 )
+from ._measure import area_props
 
 _EDGE_KINDS = {
     GeomAbs_CurveType.GeomAbs_Line: "line",
@@ -157,9 +158,7 @@ class Face(_Reference):
 
     @cached_property
     def _props(self) -> GProp_GProps:
-        props = GProp_GProps()
-        BRepGProp.SurfaceProperties_s(self.occt, props)
-        return props
+        return area_props(self.occt, 1e-9)
 
     @property
     def area(self) -> float:

@@ -1,16 +1,16 @@
 # solidfunc API reference
 
-Import the package as `import solidfunc as sf`. Modeling and mesh functions are
-available at the package root. The planar functions are also available from
-`solidfunc.planar`.
+Import the package as `import solidfunc as sf`. Everything listed here is
+available at the package root.
 
 Lengths and coordinates are in millimetres, volumes are in cubic millimetres,
 and angles are in degrees. Geometry operations preserve their inputs.
 
-Naming conventions: planar constructors have no suffix (`line`, `polyline`,
-`circle`), and spatial constructors that take world XYZ points end in `3d`
-(`polyline3d`, `spline3d`). A `_deg` suffix always names an angle in degrees;
-a polynomial degree is spelled `degree`.
+Points: a 2-tuple `(x, y)` is a point on the curve's plane, world XY unless
+`plane=` is given, and a 3-tuple `(x, y, z)` is a world point. A call that
+mixes them, or gives 3-tuples together with `plane=`, raises `ValueError`.
+A `_deg` suffix always names an angle in degrees; a polynomial degree is
+spelled `degree`.
 
 `Point2D` and `Point3D` are coordinate tuple aliases. `Bounds` is a named
 tuple `(min, max)` of XYZ corners with `.size` and `.center` properties. Instantiate `Plane` directly or use one of its factories. `Mesh`
@@ -26,43 +26,41 @@ and topology types are created by the functions listed below.
 | `Plane.from_face(face: Face, /, *, x_dir: Point3D \| None = None) -> Plane` | Uses a planar face's centroid and outward normal. Projects the optional X direction onto the plane. |
 | `Plane.point(x: float, y: float, z: float = 0.0) -> Point3D` | Converts local frame coordinates to world coordinates. |
 | `Plane.offset(*, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> Plane` | Moves the frame by offsets along its own X, Y, and normal directions, keeping its orientation. |
-| `place(shape: Shape, plane: Plane, /) -> Shape` | Carries a copy from world XY onto the plane: the origin to `plane.origin`, world X, Y, and Z onto the plane's X, Y, and normal. A primitive lands centred on the plane with its base on it. |
+| `place(item: Shape \| Curve \| Path \| Profile, onto: Plane, /)` | Carries a copy from world XY onto the plane: the origin to `onto.origin`, world X, Y, and Z onto the plane's X, Y, and normal. The result has the type of the input. A primitive lands centred on the plane with its base on it, and a curve or profile drawn on world XY lands on the plane; arcs stay exact. |
 
-## Planar construction
+## Curves, paths, and profiles
 
-Curves and paths are boundaries; a `Profile` is a filled region. Only a
-`Profile` becomes a solid: `extrude`, `revolve`, `sweep`, and `loft` raise
-`TypeError` for a curve or path. `Curve2D` stores a native analytic line or
-arc. `Path2D` stores an ordered chain of these curves, exposed by `.curves`,
-and reports closure via `.is_closed`. `Boundary` is the alias
-`Curve2D | Path2D`.
+A `Curve` is one directed line, arc, ellipse, or spline in space. A `Path`
+is a chain of connected curves, exposed by `.curves`. Both are boundaries; a
+`Profile` is a flat region on a plane, and only a `Profile` becomes a solid:
+`extrude`, `revolve`, `sweep`, and `loft` raise `TypeError` for a curve or
+path where they need a profile.
 
-| Signature | Behavior |
-| --- | --- |
-| `line(start: Point2D, end: Point2D, /) -> Curve2D` | Directed segment between distinct endpoints. |
-| `arc(*, center: Point2D, radius: float, start_angle_deg: float, sweep_angle_deg: float) -> Curve2D` | Circular arc. Start is measured counterclockwise from +X. Sweep is positive counterclockwise or negative clockwise, up to one full turn. |
-| `circle(*, radius: float \| diameter: float, center: Point2D = (0.0, 0.0)) -> Curve2D` | Full circle starting at its +X point and going counterclockwise. Give exactly one of `radius` or `diameter`. |
-| `path(curves: Iterable[Curve2D], /) -> Path2D` | Joins a nonempty sequence in traversal order. Neighboring endpoints must be within 1e-7 mm. The same tolerance determines closure. |
-| `polyline(points: Iterable[Point2D], /) -> Path2D` | Straight segments through at least two points. Open unless the last point repeats the first. |
-| `polygon(points: Iterable[Point2D], /) -> Path2D` | Closed straight-edged boundary through at least three vertices in boundary order. Closure is automatic. |
-| `rectangle(*, size_x: float, size_y: float, center: Point2D = (0.0, 0.0)) -> Path2D` | Closed axis-aligned rectangle boundary around `center`. |
-| `profile(outer: Boundary, /, *, holes: Iterable[Boundary] = ()) -> Profile` | Fills a simple closed boundary. A single closed curve such as a circle is accepted directly. Holes must be closed, strictly inside the outer boundary, and mutually disjoint. Either winding is accepted. |
-
-## Spatial paths
-
-`Path3D` stores a sequence of native line segments and interpolating
-B-splines with their control points and knots. It exposes `.is_closed`, `.point_at(parameter)`,
-and `.tangent_at(parameter)`.
+A curve drawn with `(x, y)` points knows its plane, `.plane`; one through
+world points has `.plane` `None`. Both have world `.start` and `.end` points
+and `.is_closed`. A `Path` has `.is_closed`, `.point_at(parameter)`, and
+`.tangent_at(parameter)`.
 
 | Signature | Behavior |
 | --- | --- |
-| `polyline3d(points: Iterable[Point3D], /) -> Path3D` | Joins two or more world points with straight segments. |
-| `spline3d(points: Iterable[Point3D], /, *, degree: int = 3) -> Path3D` | Interpolates a clamped B-spline through world points in traversal order. |
-| `path3d(pieces: Iterable[Path3D], /) -> Path3D` | Joins paths end to end, so straight segments and splines can be mixed. Neighboring ends must be within 1e-7 mm and are joined exactly. The same tolerance determines closure. |
+| `line(start, end, /, *, plane: Plane \| None = None) -> Curve` | Directed segment between distinct endpoints, `(x, y)` on the plane or `(x, y, z)` in the world. |
+| `arc(*, center: Point2D, radius: float, start_angle_deg: float, sweep_angle_deg: float, plane: Plane = Plane()) -> Curve` | Circular arc. Start is measured counterclockwise from the plane's X direction. Sweep is positive counterclockwise about the plane's normal or negative clockwise, up to one full turn. |
+| `circle(*, radius: float \| diameter: float, center: Point2D = (0.0, 0.0), plane: Plane = Plane()) -> Curve` | Full circle starting at its +X point and going counterclockwise. Give exactly one of `radius` or `diameter`. |
+| `arc_through(start, through, end, /, *, plane: Plane \| None = None) -> Curve` | Circular arc between two points by way of a third. The points must be distinct and not on one line. Three world points make the arc's own plane, facing mostly along +X, +Y, or +Z. |
+| `ellipse(*, radius_x: float, radius_y: float, center: Point2D = (0.0, 0.0), rotation_deg: float = 0.0, plane: Plane = Plane()) -> Curve` | Full ellipse starting at its own +X point and going counterclockwise. Either radius may be the larger. |
+| `spline(points, /, *, closed: bool = False, plane: Plane \| None = None) -> Curve` | Curve through the given points: a smooth cubic through at least three points (a parabola through exactly three). `closed=True` returns to the first point and is smooth there too, so it makes a whole outline. Every kernel gets the same curve. |
+| `bezier(control_points, /, *, plane: Plane \| None = None) -> Curve` | Curve shaped by 3 to 10 control points: a Bézier curve. It passes through the first and last only, and is pulled towards the others. |
+| `polyline(points, /, *, plane: Plane \| None = None) -> Path` | Straight segments through at least two points. Open unless the last point repeats the first. |
+| `polygon(points, /, *, plane: Plane \| None = None) -> Path` | Closed straight-edged outline through at least three vertices in boundary order. Closure is automatic. |
+| `rectangle(*, size_x: float, size_y: float, center: Point2D = (0.0, 0.0), plane: Plane = Plane()) -> Path` | Closed rectangle around `center`, with sides along the plane's X and Y. |
+| `path(pieces: Iterable[Curve \| Path], /) -> Path` | Joins curves and paths end to end, on a plane or in space, so straight segments, arcs, and splines can be mixed. Neighbouring ends must be within 1e-7 mm. The same tolerance determines closure. |
+| `profile(outer: Curve \| Path, /, *, holes: Iterable[Curve \| Path] = ()) -> Profile` | Fills a simple closed boundary, either winding. All boundaries must lie on one plane to 1e-7 mm: the plane of the first curve drawn on one, else the plane through the outer boundary's world points, facing mostly along +X, +Y, or +Z. `.plane` returns it. Holes must be closed, strictly inside the outer boundary, and mutually disjoint. |
 
 Path evaluation uses a dimensionless parameter on [0, 1]. Each curve, a
-polyline segment or a whole spline, covers an equal share of the interval.
-Within a spline the share follows its normalized knot parameter.
+straight segment or a whole spline, covers an equal share of the interval.
+Within a spline the share follows its normalized knot parameter, and within an
+arc its angle. An ellipse passes its quarter points at quarter shares; between
+them the parameter depends on the kernel.
 
 ## Building solids
 
@@ -75,15 +73,13 @@ Within a spline the share follows its normalized knot parameter.
 | `sphere(*, radius: float \| diameter: float) -> Shape` | Sphere on the Z axis resting on z = 0, so its centre is at z = `radius`. Give exactly one of `radius` or `diameter`. |
 | `cone(*, base_radius: float \| base_diameter: float, top_radius: float \| top_diameter: float, height: float) -> Shape` | Cone or frustum on the Z axis, rising from z = 0 to `height`. The base is positive; the top is zero for a pointed cone, may be larger than the base, and may not equal it. Give one of radius or diameter for each end. |
 | `torus(*, major_radius: float, minor_radius: float) -> Shape` | Ring torus around the Z axis resting on z = 0. `major_radius` reaches the centre of the tube and is larger than the tube's `minor_radius`. |
-| `extrude(profile: Profile, *, distance: float, plane: Plane = Plane()) -> Shape` | Extrudes by a finite, nonzero signed distance normal to the placement plane. Defaults to world XY. |
-| `revolve(profile: Profile, *, axis_direction: Point3D, axis_origin: Point3D = (0.0, 0.0, 0.0), angle_deg: float = 360.0, plane: Plane = Plane()) -> Shape` | Revolves a single-boundary profile around an axis in its placement plane. Angle is greater than zero and at most 360 degrees. |
-| `loft(sections: Iterable[tuple[Profile, Plane]] \| Iterable[Path3D], /, *, degree: int = 1) -> Shape` | Caps a solid through placed profiles or through closed spatial paths with corresponding curves. Sections must be planar and without holes, and a spatial section that crosses itself raises `ValueError`. `degree` is the polynomial degree in the direction through the sections. |
-| `sweep(profile: Profile, path: Path3D, /, *, plane: Plane) -> Shape` | Sweeps a profile, including any holes, from the start of the path. Sharp polyline corners are mitred. |
+| `extrude(profile: Profile, *, distance: float) -> Shape` | Extrudes by a finite, nonzero signed distance along the normal of the profile's plane. |
+| `revolve(profile: Profile, *, axis_direction: Point3D, axis_origin: Point3D = (0.0, 0.0, 0.0), angle_deg: float = 360.0) -> Shape` | Revolves a single-boundary profile around a world axis in its plane. Angle is greater than zero and at most 360 degrees. |
+| `loft(sections: Iterable[Profile \| Curve \| Path], /, *, degree: int = 1) -> Shape` | Caps a solid through profiles, matched automatically, or through closed flat curves and paths with corresponding curves; not both. Sections must be flat and without holes, and a path that crosses itself raises `ValueError`. `degree` is the polynomial degree in the direction through the sections. |
+| `sweep(profile: Profile, path: Path \| Curve, /) -> Shape` | Sweeps a profile, including any holes, from the start of the path. The profile's plane must pass through the path's start, with its normal along the starting tangent. Sharp corners between straight segments are mitred; an arc must join its neighbours smoothly. |
 
 Primitives share one convention: centred in local XY with the base at
 z = 0. Position them with `place`, `translate`, `rotate`, or `mirror`.
-`loft` has two typed overloads, one for `(Profile, Plane)` pairs and one for
-`Path3D` sections.
 
 ## Transformations and booleans
 

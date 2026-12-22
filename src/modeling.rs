@@ -2,17 +2,17 @@
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use solidcore::eval::{Curve as EvalGeometry, CurveEval};
+use solidcore::eval::{Curve as EvalGeometry, CurveEval, Frame as EvalFrame};
 use solidcore::kernel::Kernel;
 use solidcore::prism::profile::curve_on_frame;
 use solidcore::sweep::cornered::cornered_sweep;
 use solidcore::sweep::stations::{Laws, Path, Piece};
 use solidcore::Vec3;
 use solidcore_ops::sweep::{self, Curve, LoftSection, SweepFrame};
-use solidcore_ops::{boolean::boolean, curve_fit, Body, BooleanOp, Error, Result};
-use solidcore_record::{brep::Curve as RecordCurve, Plane, Seg2};
+use solidcore_ops::{boolean::boolean, Body, BooleanOp, Error, Result};
+use solidcore_record::{Plane, Seg2};
 
-use crate::planar::Profile;
+use crate::planar::{Path2D, Profile};
 use crate::{kernel_error, repr_count, KernelError, Shape};
 
 pub(super) type Frame = ([f64; 3], [f64; 3], [f64; 3]);
@@ -85,10 +85,21 @@ impl Segment {
                 };
                 (geometry, domain)
             }
-            Curve::Arc { .. } => {
-                return Err(KernelError::new_err(
-                    "a spatial path holds an arc; this is a solidfunc bug",
-                ))
+            &Curve::Arc {
+                center,
+                axis: [ax, ay, az],
+                reference,
+                radius,
+                start,
+                end,
+            } => {
+                let [x, y, z] = reference;
+                let frame = EvalFrame {
+                    origin: center,
+                    x_axis: reference,
+                    y_axis: [ay * z - az * y, az * x - ax * z, ax * y - ay * x],
+                };
+                (EvalGeometry::Circle { frame, radius }, [start, end])
             }
         };
         let evaluator = CurveEval::new(&geometry)
@@ -110,7 +121,8 @@ impl Segment {
     }
 }
 
-/// Move the start (`at_end == false`) or end of a line or clamped spline onto `point`.
+/// Move the start (`at_end == false`) or end of a line or clamped spline onto `point`. An arc
+/// keeps its shape.
 fn snap(curve: &mut Curve, point: [f64; 3], at_end: bool) {
     match curve {
         Curve::Line { start, end } => *if at_end { end } else { start } = point,
@@ -123,7 +135,7 @@ fn snap(curve: &mut Curve, point: [f64; 3], at_end: bool) {
     }
 }
 
-/// A connected spatial path. Construct it with polyline3d, spline3d, or path3d.
+/// A connected spatial path, built from solidfunc's curves.
 #[pyclass(frozen, module = "solidfunc")]
 struct Path3D {
     curves: Vec<Curve>,
@@ -164,7 +176,7 @@ impl Path3D {
         Ok((piece, a + (scaled - index as f64) * (b - a)))
     }
 
-    /// Points along the path, with its ends: one per line, `per_span` per spline knot span.
+    /// Points along the path, with its ends: one per line, `per_span` per spline knot span or arc.
     fn samples(&self, per_span: usize) -> Vec<[f64; 3]> {
         let mut points = Vec::new();
         for (curve, piece) in self.curves.iter().zip(&self.pieces) {
@@ -172,7 +184,8 @@ impl Path3D {
                 Curve::Nurbs { knots, .. } => {
                     per_span * knots.windows(2).filter(|pair| pair[1] > pair[0]).count()
                 }
-                _ => 1,
+                Curve::Arc { .. } => per_span,
+                Curve::Line { .. } => 1,
             };
             let [a, b] = piece.domain;
             points.extend(
@@ -297,6 +310,18 @@ fn _polyline3d(points: Vec<[f64; 3]>) -> PyResult<Path3D> {
 }
 
 #[pyfunction]
+fn _place_path(path: &Path2D, frame: Frame) -> PyResult<Path3D> {
+    let plane = plane(frame);
+    let curves = path
+        .curves
+        .iter()
+        .map(|curve| curve.placed(&plane))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| KernelError::new_err("place: the kernel cannot place a curve"))?;
+    Path3D::new(curves)
+}
+
+#[pyfunction]
 fn _path3d(paths: Vec<PyRef<'_, Path3D>>) -> PyResult<Path3D> {
     let mut curves: Vec<Curve> = Vec::new();
     let mut end: Option<[f64; 3]> = None;
@@ -331,28 +356,17 @@ fn _path3d(paths: Vec<PyRef<'_, Path3D>>) -> PyResult<Path3D> {
 }
 
 #[pyfunction]
-fn _spline(py: Python<'_>, points: Vec<[f64; 3]>, degree: usize) -> PyResult<Path3D> {
-    let (curve, _) = py
-        .detach(|| curve_fit::ep_curve(&points, degree))
-        .map_err(|error| kernel_error("spline", error))?;
-    let RecordCurve::Spline {
-        knots,
-        points: control_points,
-    } = curve
-    else {
-        return Err(KernelError::new_err(
-            "spline: kernel returned an unexpected curve",
+fn _bspline3d(degree: usize, knots: Vec<f64>, poles: Vec<[f64; 3]>) -> PyResult<Path3D> {
+    if poles.len() <= degree || knots.len() != poles.len() + degree + 1 {
+        return Err(PyValueError::new_err(
+            "a spline needs more control points than its degree, and matching knots",
         ));
-    };
-    let curve = Curve::Nurbs {
+    }
+    Path3D::new(vec![Curve::Nurbs {
         degree,
-        points: control_points
-            .iter()
-            .map(|&[x, y, z]| [x, y, z, 1.0])
-            .collect(),
+        points: poles.iter().map(|&[x, y, z]| [x, y, z, 1.0]).collect(),
         knots,
-    };
-    Path3D::new(vec![curve])
+    }])
 }
 
 #[pyfunction]
@@ -364,10 +378,10 @@ fn _revolve(
     axis: [f64; 3],
     angle: f64,
 ) -> PyResult<Shape> {
-    let segments = outer(profile)?;
+    outer(profile)?;
     py.detach(|| {
-        let curves = placed(segments, &plane(frame))?;
-        sweep::revolve(&curves, origin, axis, angle, true)
+        let boundaries = profile.placed(&plane(frame))?;
+        sweep::revolve(&boundaries[0], origin, axis, angle, true)
     })
     .map(|body| Shape { body })
     .map_err(|error| kernel_error("revolve", error))
@@ -452,7 +466,24 @@ fn mitred_sweep(segments: &[Seg2], plane: &Plane, curves: &[Curve]) -> Result<Op
                 a: vec(start),
                 b: vec(end),
             }),
-            _ => None,
+            Curve::Arc {
+                center,
+                axis,
+                reference,
+                radius,
+                start,
+                end,
+            } => {
+                let (centre, axis, x) = (vec(center), vec(axis), vec(reference));
+                let y = axis.cross(x);
+                Some(Piece::Arc {
+                    centre,
+                    axis,
+                    start: centre + x * (radius * start.cos()) + y * (radius * start.sin()),
+                    angle: end - start,
+                })
+            }
+            Curve::Nurbs { .. } => None,
         })
         .collect()
     else {
@@ -479,22 +510,27 @@ fn mitred_sweep(segments: &[Seg2], plane: &Plane, curves: &[Curve]) -> Result<Op
     Body::from_record(&record, false).map(|(body, _)| Some(body))
 }
 
-fn sweep_boundary(segments: &[Seg2], plane: &Plane, path: &[Curve]) -> Result<Body> {
+fn sweep_boundary(
+    segments: &[Seg2],
+    curves: &[Curve],
+    plane: &Plane,
+    path: &[Curve],
+) -> Result<Body> {
     if let Some(body) = mitred_sweep(segments, plane, path)? {
         return Ok(body);
     }
-    let curves = placed(segments, plane)?;
-    sweep::sweep_placed(&curves, path, SweepFrame::Follow, true).map(|(body, _, _)| body)
+    sweep::sweep_placed(curves, path, SweepFrame::Follow, true).map(|(body, _, _)| body)
 }
 
 #[pyfunction]
 fn _sweep(py: Python<'_>, profile: &Profile, frame: Frame, path: &Path3D) -> PyResult<Shape> {
     py.detach(|| {
         let plane = plane(frame);
-        let mut body = sweep_boundary(&profile.region.outer.segs, &plane, &path.curves)?;
+        let whole = profile.placed(&plane)?;
+        let mut body = sweep_boundary(&profile.region.outer.segs, &whole[0], &plane, &path.curves)?;
         // Sweep each opening along the same path and subtract it through both end caps.
-        for hole in &profile.region.holes {
-            let tool = sweep_boundary(&hole.segs, &plane, &path.curves)?;
+        for (hole, curves) in profile.region.holes.iter().zip(&whole[1..]) {
+            let tool = sweep_boundary(&hole.segs, curves, &plane, &path.curves)?;
             body = boolean(body, tool, BooleanOp::Subtract)?.ok_or(Error::Empty)?;
         }
         Ok(Shape { body })
@@ -505,8 +541,9 @@ fn _sweep(py: Python<'_>, profile: &Profile, frame: Frame, path: &Path3D) -> PyR
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Path3D>()?;
     module.add_function(wrap_pyfunction!(_polyline3d, module)?)?;
-    module.add_function(wrap_pyfunction!(_spline, module)?)?;
+    module.add_function(wrap_pyfunction!(_bspline3d, module)?)?;
     module.add_function(wrap_pyfunction!(_path3d, module)?)?;
+    module.add_function(wrap_pyfunction!(_place_path, module)?)?;
     module.add_function(wrap_pyfunction!(_revolve, module)?)?;
     module.add_function(wrap_pyfunction!(_loft, module)?)?;
     module.add_function(wrap_pyfunction!(_loft_paths, module)?)?;

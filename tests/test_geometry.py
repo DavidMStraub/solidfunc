@@ -103,7 +103,7 @@ def test_polygon_extrusion_preserves_reusable_profile(tmp_path: Path) -> None:
     # A clockwise concave outline with an explicit closing vertex.
     points = [(0, 0), (0, 4), (2, 4), (2, 1), (5, 1), (5, 0), (0, 0)]
     outline = sf.polygon(iter(points))
-    assert type(outline) is sf.Path2D
+    assert type(outline) is sf.Path
     assert outline.is_closed and len(outline.curves) == 6
     profile = sf.profile(outline)
     points.clear()
@@ -153,7 +153,7 @@ def test_diameter_alternative_to_radius() -> None:
     by_radius = sf.cylinder(radius=2, height=3)
     by_diameter = sf.cylinder(diameter=4, height=3)
     assert sf.volume(by_diameter) == pytest.approx(sf.volume(by_radius))
-    assert sf.circle(diameter=4).end == sf.circle(radius=2).end == (2, 0)
+    assert sf.circle(diameter=4).end == sf.circle(radius=2).end == (2, 0, 0)
 
     with pytest.raises(ValueError, match="exactly one"):
         sf.cylinder(radius=2, diameter=4, height=3)  # type: ignore[call-overload]

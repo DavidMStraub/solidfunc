@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Literal, final
+from dataclasses import replace
+from typing import final
 
 import nanocct.TopoDS as TopoDS
 from nanocct.BRepBuilderAPI import (
-    BRepBuilderAPI_MakeEdge,
     BRepBuilderAPI_MakeFace,
     BRepBuilderAPI_MakeWire,
 )
 from nanocct.BRepPrimAPI import BRepPrimAPI_MakePrism
-from nanocct.gp import gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Pln, gp_Pnt, gp_Vec
+from nanocct.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt, gp_Vec
 from nanocct.TopoDS import TopoDS_Edge, TopoDS_Face, TopoDS_Wire
 
 from ._base import (
@@ -24,6 +24,7 @@ from ._base import (
     repr_number,
     repr_point,
 )
+from ._curves import Conic, Line, Piece, Point, Spline
 
 Point2 = tuple[float, float]
 PlaneTuple = tuple[
@@ -36,19 +37,19 @@ TAU = 2 * math.pi
 class Curve2D:
     """A directed XY curve with endpoints in millimetres."""
 
-    __slots__ = ("_arc", "_end", "_kind", "_start")
+    __slots__ = ("_end", "_kind", "_piece", "_start")
 
     def __init__(
         self,
-        kind: Literal["line", "arc"],
+        kind: str,
+        piece: Piece,
         start: Point2,
         end: Point2,
-        arc: tuple[Point2, float, float, float] | None = None,
     ) -> None:
         self._kind = kind
+        self._piece = piece  # in world XY, z = 0; clockwise arcs turn about -Z
         self._start = start
         self._end = end
-        self._arc = arc  # centre, radius, start angle, signed sweep
 
     @property
     def start(self) -> Point2:
@@ -59,36 +60,37 @@ class Curve2D:
         return self._end
 
     def __repr__(self) -> str:
-        kind = "line" if self._arc is None else f"arc r={repr_number(self._arc[1])}"
-        return f"<Curve2D {kind}, {repr_point(self._start)} to {repr_point(self._end)}>"
+        ends = f"{repr_point(self._start)} to {repr_point(self._end)}"
+        return f"<Curve2D {self._kind}, {ends}>"
 
     def samples(self) -> list[Point2]:
         """Points along the curve from its start, its end left out."""
-        if self._arc is None:
+        piece = self._piece
+        if isinstance(piece, Line):
             return [self._start]
-        (x, y), radius, start, sweep = self._arc
-        count = max(8, math.ceil(64 * abs(sweep) / TAU))
-        return [
-            (
-                x + radius * math.cos(start + sweep * k / count),
-                y + radius * math.sin(start + sweep * k / count),
+        if isinstance(piece, Conic):
+            count = max(8, math.ceil(64 * piece.sweep / TAU))
+        else:
+            count = 16 * (len(piece.poles) - 1)
+        points = (piece.point(k / count) for k in range(count))
+        return [(x, y) for x, y, _ in points]
+
+    def placed(self, place: _Placement) -> Piece:
+        """The curve on a plane, in the same direction."""
+        piece = self._piece
+        if isinstance(piece, Line):
+            return Line(place.xyz(piece.a), place.xyz(piece.b))
+        if isinstance(piece, Conic):
+            return replace(
+                piece,
+                center=place.xyz(piece.center),
+                x=place.turned(piece.x),
+                y=place.turned(piece.y),
             )
-            for k in range(count)
-        ]
+        return replace(piece, poles=tuple(place.xyz(p) for p in piece.poles))
 
     def edge(self, place: _Placement) -> TopoDS_Edge:
-        if self._arc is None:
-            return BRepBuilderAPI_MakeEdge(
-                place.point(self._start), place.point(self._end)
-            ).Edge()
-        centre, radius, start, sweep = self._arc
-        circle = gp_Circ(gp_Ax2(place.point(centre), place.normal, place.x), radius)
-        if abs(sweep) == TAU:
-            edge = BRepBuilderAPI_MakeEdge(circle, start, start + TAU).Edge()
-        else:
-            low, high = sorted((start, start + sweep))
-            edge = BRepBuilderAPI_MakeEdge(circle, low, high).Edge()
-        return TopoDS.Edge(edge.Reversed()) if sweep < 0 else edge
+        return self.placed(place).edge()
 
 
 Curve2D.__module__ = "solidfunc.planar"
@@ -177,13 +179,19 @@ class _Placement:
         self.origin = gp_Pnt(*o)
         self._o, self._x, self._y = o, x, y
 
-    def point(self, p: Point2) -> gp_Pnt:
-        (u, v), o, x, y = p, self._o, self._x, self._y
-        return gp_Pnt(
-            o[0] + u * x[0] + v * y[0],
-            o[1] + u * x[1] + v * y[1],
-            o[2] + u * x[2] + v * y[2],
+    def turned(self, d: Point) -> Point:
+        """A planar direction as a world direction."""
+        x, y = self._x, self._y
+        return (
+            d[0] * x[0] + d[1] * y[0],
+            d[0] * x[1] + d[1] * y[1],
+            d[0] * x[2] + d[1] * y[2],
         )
+
+    def xyz(self, p: Point) -> Point:
+        """A planar point as a world point."""
+        o, d = self._o, self.turned(p)
+        return (o[0] + d[0], o[1] + d[1], o[2] + d[2])
 
     def offset(self, distance: float) -> gp_Vec:
         return gp_Vec(self.normal).Multiplied(distance)
@@ -256,7 +264,8 @@ def _inside(inner: Sequence[Point2], outer: Sequence[Point2]) -> bool:
 def _line(start: Point2, end: Point2) -> Curve2D:
     if not all(math.isfinite(c) for c in (*start, *end)) or start == end:
         raise ValueError("line needs distinct, finite endpoints")
-    return Curve2D("line", (start[0], start[1]), (end[0], end[1]))
+    piece = Line((start[0], start[1], 0.0), (end[0], end[1], 0.0))
+    return Curve2D("line", piece, (start[0], start[1]), (end[0], end[1]))
 
 
 def _arc(center: Sequence[float], radius: float, start: float, sweep: float) -> Curve2D:
@@ -279,7 +288,37 @@ def _arc(center: Sequence[float], radius: float, start: float, sweep: float) -> 
 
     first = point(start)
     last = first if abs(sweep) == TAU else point(start + sweep)
-    return Curve2D("arc", first, last, ((x, y), radius, start, sweep))
+    # A clockwise arc is counterclockwise about -Z, its angles measured the other way.
+    turn = math.copysign(1.0, sweep)
+    piece = Conic(
+        (x, y, 0.0),
+        (1.0, 0.0, 0.0),
+        (0.0, turn, 0.0),
+        radius,
+        radius,
+        turn * start,
+        abs(sweep),
+    )
+    return Curve2D(f"arc r={repr_number(radius)}", piece, first, last)
+
+
+def _ellipse(
+    center: Point2, radius_x: float, radius_y: float, rotation: float
+) -> Curve2D:
+    c, s = math.cos(rotation), math.sin(rotation)
+    start = (center[0] + radius_x * c, center[1] + radius_x * s)
+    x, y, first = (c, s, 0.0), (-s, c, 0.0), 0.0
+    major, minor = radius_x, radius_y
+    if minor > major:  # OCCT's x axis is the longer one: a quarter turn on
+        x, y, first = y, (-c, -s, 0.0), -math.pi / 2
+        major, minor = minor, major
+    piece = Conic((center[0], center[1], 0.0), x, y, major, minor, first, TAU)
+    return Curve2D("ellipse", piece, start, start)
+
+
+def _bspline(degree: int, knots: list[float], poles: list[Point2]) -> Curve2D:
+    piece = Spline(degree, tuple(knots), tuple((x, y, 0.0) for x, y in poles))
+    return Curve2D("spline", piece, poles[0], poles[-1])
 
 
 def _path(curves: list[Curve2D]) -> Path2D:
