@@ -13,9 +13,9 @@ authors:
     orcid: "https://orcid.org/0000-0001-5762-7339"
     affiliation: "Munich University of Applied Sciences HM"
     country: DE
-version: 0.1.6
+version: 0.2.0
 doi: 10.5281/zenodo.24395927
-date-released: "2026-12-20"
+date-released: "2026-12-22"
 license: MIT
 repository-code: "https://github.com/DavidMStraub/solidfunc"
 url: "https://pypi.org/project/solidfunc/"
