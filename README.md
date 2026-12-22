@@ -11,17 +11,21 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/DavidMStraub/solidfunc/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24395927.svg)](https://doi.org/10.5281/zenodo.24395927)
 
-solidfunc is a typed, functional Python library for code-based CAD. You draw
-lines, arcs, and splines, fill them into flat profiles that you can combine,
-offset, and round, and build solids from those and from primitives. Then you
-place and combine the solids, select faces and edges, round and chamfer
-edges, and export STEP files for use in other CAD tools.
-
-The same code runs on three interchangeable B-rep geometry kernels:
-[SolidCore](https://github.com/tangency-labs/solidcore), the default, and,
-experimentally, [springrep](https://github.com/springcraft-ai/springrep) and
-[OCCT](https://github.com/Open-Cascade-SAS/OCCT). See
+solidfunc is a typed, functional Python library for code-based CAD that
+runs on three B-rep kernels. Write a part once and build it on
+[SolidCore](https://github.com/tangency-labs/solidcore), the default, or,
+experimentally, on [springrep](https://github.com/springcraft-ai/springrep)
+or [OCCT](https://github.com/Open-Cascade-SAS/OCCT), or on several in one
+program. Shapes move between kernels through
+[`__cad_interface__`](https://github.com/DavidMStraub/cad-interface), the same
+protocol that exchanges parts with other CAD libraries. A benchmark with
+known answers checks all three. See
 [Kernels](https://github.com/DavidMStraub/solidfunc#kernels).
+
+You draw lines, arcs, and splines, fill them into flat profiles that you can
+combine, offset, and round, and build solids from those and from primitives.
+Then you place and combine the solids, select faces and edges, round and
+chamfer edges, and export STEP files for use in other CAD tools.
 
 ## Install
 
@@ -97,11 +101,28 @@ A [benchmark](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.
 of 37 small cases checks the kernels against answers known in closed form.
 All three pass every case; the results also list accuracy and build times.
 
+### What differs
+
+The kernels agree on the contract, with these exceptions:
+
+- **2D:** SolidCore has no corner fillet for profiles. springrep combines,
+  offsets, and fillets profiles of lines and arcs only, and refuses an
+  offset that would split an area.
+- **Solids from profiles:** SolidCore revolves profiles without holes only.
+  springrep sweeps along straight segments or along one curve, not a path of
+  both.
+- **Errors and files:** only SolidCore names the largest fillet radius that
+  fits; springrep and OCCT put a STEP part's name on the product rather
+  than the solid.
+- **Geometry, to tolerance:** OCCT pads the bounds of some curved surfaces
+  by 1e-7 mm, a smooth loft differs by about 0.03% between kernels, and
+  kernels may split a solid into faces differently.
+
 The backends' READMEs,
 [springrep](https://github.com/DavidMStraub/solidfunc/tree/main/backends/springrep)
 and
 [OCCT](https://github.com/DavidMStraub/solidfunc/tree/main/python/solidfunc/_core_occt),
-list the tests that differ on each and what each binding has to bridge.
+list each test that differs and what each binding has to bridge.
 
 ## Gallery
 

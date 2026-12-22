@@ -56,8 +56,8 @@ def import_shape(obj: object, /) -> Shape:
     any library that supports the ``__cad_interface__`` protocol and can
     provide STEP. An assembly becomes one shape with every part at its
     place, combined by a boolean union, since a solidfunc shape is a solid:
-    parts that touch or overlap merge. Names and colours are not kept. Each call converts the part, so
-    import it once and reuse the result.
+    parts that touch or overlap merge. Names and colours are not kept. Each
+    call converts the part, so import it once and reuse the result.
     """
     method = getattr(obj, "__cad_interface__", None)
     if method is None:
