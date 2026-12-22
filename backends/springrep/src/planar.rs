@@ -117,6 +117,11 @@ pub(crate) struct Profile {
 
 #[pymethods]
 impl Profile {
+    #[getter]
+    fn hole_count(&self) -> usize {
+        self.sketch.loops.len().saturating_sub(1)
+    }
+
     fn __repr__(&self) -> String {
         match self.sketch.loops.len() - 1 {
             0 => "<Profile>".into(),

@@ -151,6 +151,28 @@ impl Profile {
             .collect()
     }
 
+    /// The profile of a region the kernel made, each segment one curve.
+    pub(super) fn of_region(region: Region2) -> Profile {
+        let curves = |lp: &Loop2| {
+            lp.segs
+                .iter()
+                .map(|&seg| {
+                    let (start, _, end, _) = ends(&seg);
+                    Curve2D {
+                        segments: vec![seg],
+                        nurbs: None,
+                        start: (start.x, start.y),
+                        end: (end.x, end.y),
+                    }
+                })
+                .collect()
+        };
+        Profile {
+            loops: region.loops().map(curves).collect(),
+            region,
+        }
+    }
+
     fn has_freeform(&self) -> bool {
         self.loops.iter().flatten().any(|c| c.nurbs.is_some())
     }
@@ -158,6 +180,11 @@ impl Profile {
 
 #[pymethods]
 impl Profile {
+    #[getter]
+    fn hole_count(&self) -> usize {
+        self.region.holes.len()
+    }
+
     fn __repr__(&self) -> String {
         match self.region.holes.len() {
             0 => "<Profile>".into(),
@@ -365,6 +392,47 @@ fn check_area(operation: &str, region: &Region2) -> PyResult<()> {
         )));
     }
     Ok(())
+}
+
+/// A segment's start, its direction there, its end, and its direction there.
+pub(super) fn ends(segment: &Seg2) -> (Vec2, Vec2, Vec2, Vec2) {
+    let along = |points: &[Vec2]| {
+        let first = points[0];
+        let out = points[1..]
+            .iter()
+            .map(|&p| p - first)
+            .find(|d| d.x != 0.0 || d.y != 0.0)
+            .unwrap_or(Vec2::new(0.0, 0.0));
+        let last = points[points.len() - 1];
+        let back = points[..points.len() - 1]
+            .iter()
+            .rev()
+            .map(|&p| last - p)
+            .find(|d| d.x != 0.0 || d.y != 0.0)
+            .unwrap_or(Vec2::new(0.0, 0.0));
+        (first, out, last, back)
+    };
+    match *segment {
+        Seg2::Line { a, b } => (a, b - a, b, b - a),
+        Seg2::Arc {
+            center,
+            radius,
+            start,
+            sweep,
+        } => {
+            let at = |u: f64| Vec2::new(center.x + radius * u.cos(), center.y + radius * u.sin());
+            let turning = |u: f64| Vec2::new(-u.sin(), u.cos()) * sweep.signum();
+            (
+                at(start),
+                turning(start),
+                at(start + sweep),
+                turning(start + sweep),
+            )
+        }
+        Seg2::Cubic { p0, p1, p2, p3 } => along(&[p0, p1, p2, p3]),
+        Seg2::Conic { a, apex, b, .. } => along(&[a, apex, b]),
+        Seg2::Bezier { n, p } => along(&p[..=usize::from(n)]),
+    }
 }
 
 /// The point at `t` in [0, 1] of a Bézier with control points (x, y, weight).

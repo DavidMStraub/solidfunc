@@ -10,11 +10,12 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from math import atan2, cos, dist, hypot, isfinite, pi, radians, sin
-from typing import TypeAlias, final, overload
+from typing import Literal, TypeAlias, final, overload
 
 from . import _splines
 from ._api import Point3D, _positive, _radius
 from ._backend import Kernel, NativeCurve2D, NativePath3D, NativeProfile
+from ._errors import EmptyResultError
 from ._frame import _XY, Plane, _cross, _plane_tuple
 from ._kernel import current
 
@@ -34,8 +35,10 @@ __all__ = [
     "arc_through",
     "bezier",
     "circle",
+    "corners",
     "ellipse",
     "line",
+    "offset",
     "path",
     "polygon",
     "polyline",
@@ -306,37 +309,110 @@ def _same_run(a: Curve, b: Curve) -> bool:
     return isinstance(a._form, _Line) and isinstance(b._form, _Line)
 
 
+# How a profile was made: drawn from boundaries, or by an operation on other profiles
+# on its plane. Coordinates are in the plane's.
+
+
+@dataclass(frozen=True, slots=True)
+class _Drawn:
+    loops: tuple[tuple[_Form, ...], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Combined:
+    op: Literal["union", "difference", "intersection"]
+    a: "Profile"
+    b: "Profile"
+
+
+@dataclass(frozen=True, slots=True)
+class _Offset:
+    of: "Profile"
+    distance: float
+
+
+@dataclass(frozen=True, slots=True)
+class _Filleted:
+    of: "Profile"
+    corners: tuple[Point2D, ...]
+    radius: float
+
+
+_Step: TypeAlias = _Drawn | _Combined | _Offset | _Filleted
+
+#: Corners closer than this, in millimetres, are the same corner.
+CORNER_TOLERANCE = 1e-6
+
+
+def _near(p: Sequence[float], q: Sequence[float]) -> bool:
+    return hypot(p[0] - q[0], p[1] - q[1]) <= CORNER_TOLERANCE
+
+
+def _made(kernel: Kernel, step: _Step) -> tuple[NativeProfile, ...]:
+    """The regions ``step`` makes on ``kernel``: one-region native profiles."""
+    if isinstance(step, _Drawn):
+        loops = step.loops
+        paths = [kernel._path([_native(kernel, f) for f in loop]) for loop in loops]
+        return (kernel._profile(paths[0], paths[1:]),)
+    if isinstance(step, _Combined):
+        a, b = step.a._native_in(kernel), step.b._native_in(kernel)
+        return tuple(kernel._profile_boolean(list(a), list(b), step.op))
+    if isinstance(step, _Offset):
+        made: list[NativeProfile] = []
+        for region in step.of._native_in(kernel):
+            grown = kernel._profile_offset(region, step.distance)
+            # Disjoint regions can grow into each other.
+            if made:
+                grown = kernel._profile_boolean(made, grown, "union")
+            made = grown
+        return tuple(made)
+    regions = []
+    for region in step.of._native_in(kernel):
+        chosen = [
+            c
+            for c in kernel._profile_corners(region)
+            if any(_near(c, corner) for corner in step.corners)
+        ]
+        if chosen:
+            region = kernel._profile_fillet(region, chosen, step.radius)
+        regions.append(region)
+    return tuple(regions)
+
+
 @final
 class Profile:
-    """A flat region on a plane: a closed outer boundary less any holes.
+    """A flat region on a plane: one or more areas, each less any holes.
 
-    Construct it with ``profile()``. It can be extruded, revolved, swept,
-    and lofted, and ``place`` carries it onto another plane. Like a curve, it
-    belongs to no kernel.
+    Construct it with ``profile()``, combine profiles with ``+``, ``-``, and
+    ``&``, and change one with ``offset`` and ``fillet``. It can be
+    extruded, revolved, swept, and lofted, and ``place`` carries it onto
+    another plane. Like a curve, it belongs to no kernel.
     """
 
-    __slots__ = ("_loops", "_natives", "_plane")
+    __slots__ = ("_natives", "_plane", "_step")
 
     def __init__(
         self,
         plane: Plane,
-        loops: tuple[tuple[_Form, ...], ...],
-        natives: dict[str, NativeProfile] | None = None,
+        step: _Step,
+        natives: dict[str, tuple[NativeProfile, ...]] | None = None,
     ) -> None:
         self._plane = plane
-        self._loops = loops
+        self._step = step
         self._natives = dict(natives or {})
         if not self._natives:
             self._native_in(current())  # the kernel checks the region
 
-    def _native_in(self, kernel: Kernel) -> NativeProfile:
-        """This region on ``kernel``, in its plane's coordinates."""
+    def _native_in(self, kernel: Kernel) -> tuple[NativeProfile, ...]:
+        """The regions on ``kernel``, in the plane's coordinates."""
         native = self._natives.get(kernel.KERNEL)
         if native is None:
-            paths = [
-                kernel._path([_native(kernel, f) for f in loop]) for loop in self._loops
-            ]
-            native = self._natives[kernel.KERNEL] = kernel._profile(paths[0], paths[1:])
+            native = _made(kernel, self._step)
+            if not native:
+                raise EmptyResultError(
+                    f"the profile is empty on the {kernel.KERNEL} kernel"
+                )
+            self._natives[kernel.KERNEL] = native
         return native
 
     @property
@@ -345,8 +421,31 @@ class Profile:
         return self._plane
 
     def __repr__(self) -> str:
-        holes = len(self._loops) - 1
-        return "<Profile>" if not holes else f"<Profile with {_count(holes, 'hole')}>"
+        regions = next(iter(self._natives.values()))
+        holes = sum(r.hole_count for r in regions)
+        count = len(regions)
+        text = "<Profile" if count == 1 else f"<Profile of {count} regions"
+        return f"{text}>" if not holes else f"{text} with {_count(holes, 'hole')}>"
+
+    def __add__(self, other: "Profile") -> "Profile":
+        """Return the union; see ``union``."""
+        result = _combined("union", self, other)
+        assert result is not None  # a union of nonempty profiles is never empty
+        return result
+
+    def __sub__(self, other: "Profile") -> "Profile":
+        """Return the difference, raising ``EmptyResultError`` if nothing remains."""
+        result = _combined("difference", self, other)
+        if result is None:
+            raise EmptyResultError("difference: nothing remains")
+        return result
+
+    def __and__(self, other: "Profile") -> "Profile":
+        """Return the intersection, raising ``EmptyResultError`` if it is empty."""
+        result = _combined("intersection", self, other)
+        if result is None:
+            raise EmptyResultError("intersection: the profiles share no area")
+        return result
 
     def _moved(self, origin: Point3D) -> "Profile":
         """The same region, described on its plane moved to ``origin``."""
@@ -359,10 +458,63 @@ class Profile:
         def shift(p: _Vector) -> _Vector:
             return p[0] + dx, p[1] + dy
 
-        loops = tuple(
-            tuple(_mapped(f, shift, 1.0) for f in loop) for loop in self._loops
+        return _remapped(self, moved, shift, 1.0)
+
+
+def _remapped(
+    profile: Profile, plane: Plane, at: Callable[[_Vector], _Vector], turn: float
+) -> Profile:
+    """The profile re-described on ``plane``: ``at`` maps its plane coordinates
+    to the new plane's, rigidly, and ``turn`` is -1 where it reflects."""
+    step = profile._step
+    new: _Step
+    if isinstance(step, _Drawn):
+        new = _Drawn(
+            tuple(tuple(_mapped(f, at, turn) for f in loop) for loop in step.loops)
         )
-        return Profile(moved, loops)
+    elif isinstance(step, _Combined):
+        a, b = (_remapped(p, plane, at, turn) for p in (step.a, step.b))
+        new = _Combined(step.op, a, b)
+    elif isinstance(step, _Offset):
+        new = _Offset(_remapped(step.of, plane, at, turn), step.distance)
+    else:
+        corners = tuple(_pair(at(c)) for c in step.corners)
+        new = _Filleted(_remapped(step.of, plane, at, turn), corners, step.radius)
+    return Profile(plane, new)
+
+
+def _require(operation: str, value: object) -> Profile:
+    if not isinstance(value, Profile):
+        raise TypeError(f"{operation} takes profiles, not {type(value).__name__}")
+    return value
+
+
+def _onto(operation: str, profile: Profile, plane: Plane) -> Profile:
+    """The profile described on ``plane``, which it must lie on."""
+    source = profile.plane
+    if source == plane:
+        return profile
+    facing = _dot(source.normal, plane.normal)
+    offset = _dot(_sub(source.origin, plane.origin), plane.normal)
+    if abs(abs(facing) - 1) > 1e-9 or abs(offset) > JOIN_TOLERANCE:
+        raise ValueError(f"{operation}: the profiles must lie on one plane")
+
+    def at(p: _Vector) -> _Vector:
+        return _local(source.point(p[0], p[1]), plane)
+
+    return _remapped(profile, plane, at, 1.0 if facing > 0 else -1.0)
+
+
+def _combined(
+    op: Literal["union", "difference", "intersection"], a: object, b: object
+) -> Profile | None:
+    a, b = _require(op, a), _require(op, b)
+    b = _onto(op, b, a.plane)
+    k = current()
+    made = k._profile_boolean(list(a._native_in(k)), list(b._native_in(k)), op)
+    if not made:
+        return None
+    return Profile(a.plane, _Combined(op, a, b), {k.KERNEL: tuple(made)})
 
 
 def _dot(a: Sequence[float], b: Sequence[float]) -> float:
@@ -878,7 +1030,7 @@ def profile(outer: Curve | Path, /, *, holes: Iterable[Curve | Path] = ()) -> Pr
     loops = [_loop(outer), *map(_loop, holes)]
     plane = _profile_plane(loops)
     forms = tuple(tuple(_on(curve, plane) for curve in loop) for loop in loops)
-    return Profile(plane, forms)
+    return Profile(plane, _Drawn(forms))
 
 
 def _placed_curve(curve: Curve, onto: Plane) -> Curve:
@@ -908,4 +1060,62 @@ def _place(item: "Curve | Path | Profile", onto: Plane) -> "Curve | Path | Profi
         return _placed_curve(item, onto)
     if isinstance(item, Path):
         return Path(tuple(_placed_curve(c, onto) for c in item.curves))
-    return Profile(_placed_plane(item.plane, onto), item._loops, item._natives)
+    return Profile(_placed_plane(item.plane, onto), item._step, item._natives)
+
+
+# Operations on profiles.
+
+
+def offset(profile: Profile, /, *, distance: float) -> Profile:
+    """Grow a profile by ``distance`` millimetres all round, or shrink it.
+
+    A positive ``distance`` moves every boundary outward, away from the
+    material, and rounds the corners it grows with arcs about them; holes
+    get smaller. A negative ``distance`` moves the boundaries inward, and
+    the profile's concave corners become arcs. Areas that grow into each
+    other merge; a part narrower than twice a shrinking ``distance``
+    disappears, and ``EmptyResultError`` is raised when nothing remains.
+    SolidCore has no 2D offset and raises ``KernelError``.
+    """
+    p = _require("offset", profile)
+    if not isfinite(distance) or distance == 0:
+        raise ValueError("offset: distance must be finite and nonzero")
+    k = current()
+    step = _Offset(p, float(distance))
+    made = _made(k, step)
+    if not made:
+        raise EmptyResultError(f"offset: shrinking by {-distance:g} mm leaves nothing")
+    return Profile(p.plane, step, {k.KERNEL: made})
+
+
+def corners(profile: Profile, /) -> tuple[Point2D, ...]:
+    """Return the profile's sharp corners as points on its plane.
+
+    A corner is where two boundary curves meet at an angle; where they
+    meet smoothly there is none. The points are in the plane's
+    coordinates, outer boundaries before their holes; pass any of them to
+    ``fillet``.
+    """
+    p = _require("corners", profile)
+    k = current()
+    return tuple(
+        (float(x), float(y)) for r in p._native_in(k) for x, y in k._profile_corners(r)
+    )
+
+
+def _fillet_profile(
+    profile: Profile, chosen: Iterable[Sequence[float]], radius: float
+) -> Profile:
+    _positive("radius", radius)
+    points = [tuple(map(float, c)) for c in chosen]
+    if not points:
+        raise ValueError("fillet needs at least one corner; none were given")
+    if any(len(c) != 2 for c in points):
+        raise ValueError("fillet corners are (x, y) points on the profile's plane")
+    found = corners(profile)
+    for c in points:
+        if not any(_near(c, corner) for corner in found):
+            raise ValueError(f"fillet: {_point_text(c)} is not a corner of the profile")
+    k = current()
+    step = _Filleted(profile, tuple(_pair(c) for c in points), float(radius))
+    return Profile(profile.plane, step, {k.KERNEL: _made(k, step)})

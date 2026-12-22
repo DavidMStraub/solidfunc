@@ -5,6 +5,7 @@ from math import radians
 from typing import overload
 
 from ._api import Point3D
+from ._backend import Kernel, NativeProfile, NativeShape
 from ._curves import Curve, Path, Profile, _dot, _place, _sub
 from ._frame import Plane, _plane_tuple
 from ._kernel import current
@@ -22,6 +23,15 @@ def _require_profile(operation: str, value: object) -> Profile:
             f"{operation} requires a Profile, not {type(value).__name__}.{hint}"
         )
     return value
+
+
+def _one_region(profile: Profile, k: Kernel) -> NativeProfile:
+    regions = profile._native_in(k)
+    if len(regions) > 1:
+        raise ValueError(
+            f"loft sections must each be one region; this one has {len(regions)}"
+        )
+    return regions[0]
 
 
 def _path(operation: str, value: object) -> Path:
@@ -42,7 +52,13 @@ def extrude(profile: Profile, *, distance: float) -> Shape:
     """
     p = _require_profile("extrude", profile)
     k = current()
-    return Shape(k, k._extrude(p._native_in(k), distance, _plane_tuple(p.plane)))
+    plane = _plane_tuple(p.plane)
+    return _united(k, [k._extrude(r, distance, plane) for r in p._native_in(k)])
+
+
+def _united(k: Kernel, solids: list[NativeShape]) -> Shape:
+    """One shape of the solids built from a profile's regions."""
+    return Shape(k, solids[0] if len(solids) == 1 else k._union_all(solids))
 
 
 def revolve(
@@ -62,14 +78,14 @@ def revolve(
     """
     p = _require_profile("revolve", profile)
     k = current()
-    native = k._revolve(
-        p._native_in(k),
-        _plane_tuple(p.plane),
-        axis_origin,
-        axis_direction,
-        radians(angle_deg),
+    plane, angle = _plane_tuple(p.plane), radians(angle_deg)
+    return _united(
+        k,
+        [
+            k._revolve(r, plane, axis_origin, axis_direction, angle)
+            for r in p._native_in(k)
+        ],
     )
-    return Shape(k, native)
 
 
 def loft(sections: Iterable[Profile | Curve | Path], /, *, degree: int = 1) -> Shape:
@@ -89,7 +105,7 @@ def loft(sections: Iterable[Profile | Curve | Path], /, *, degree: int = 1) -> S
         raise ValueError("loft sections must be all profiles, or all curves and paths")
     k = current()
     if profiles:
-        pairs = [(p._native_in(k), _plane_tuple(p.plane)) for p in profiles]
+        pairs = [(_one_region(p, k), _plane_tuple(p.plane)) for p in profiles]
         return Shape(k, k._loft(pairs, degree))
     paths = [_path("loft", item)._spatial(k) for item in items]
     return Shape(k, k._loft_paths(paths, degree))
@@ -120,8 +136,8 @@ def sweep(profile: Profile, path: Path | Curve, /) -> Shape:
     (sx, sy, sz), (nx, ny, nz) = start, plane.normal
     moved = p._moved((sx - offset * nx, sy - offset * ny, sz - offset * nz))
     k = current()
-    native = k._sweep(moved._native_in(k), _plane_tuple(moved.plane), route._spatial(k))
-    return Shape(k, native)
+    frame, spine = _plane_tuple(moved.plane), route._spatial(k)
+    return _united(k, [k._sweep(r, frame, spine) for r in moved._native_in(k)])
 
 
 @overload

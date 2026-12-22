@@ -12,6 +12,7 @@ use solidcore_step::write::product::{solidcore_bodies, Header};
 mod mesh;
 mod modeling;
 mod planar;
+mod regions;
 mod step_import;
 mod step_trims;
 mod topology;
@@ -281,5 +282,6 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     topology::register(module)?;
     modeling::register(module)?;
     mesh::register(module)?;
-    planar::register(module)
+    planar::register(module)?;
+    regions::register(module)
 }

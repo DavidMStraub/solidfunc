@@ -79,6 +79,26 @@ and `.is_closed`. A `Path` has `.is_closed`, `.point_at(parameter)`, and
 | `path(pieces: Iterable[Curve \| Path], /) -> Path` | Joins curves and paths end to end, on a plane or in space, so straight segments, arcs, and splines can be mixed. Neighbouring ends must be within 1e-7 mm. The same tolerance determines closure. |
 | `profile(outer: Curve \| Path, /, *, holes: Iterable[Curve \| Path] = ()) -> Profile` | Fills a simple closed boundary, either winding. All boundaries must lie on one plane to 1e-7 mm: the plane of the first curve drawn on one, else the plane through the outer boundary's world points, facing mostly along +X, +Y, or +Z. `.plane` returns it. Holes must be closed, strictly inside the outer boundary, and mutually disjoint. |
 
+### Combining and changing profiles
+
+A profile can hold several separate areas, each with its own holes, as when
+a cut splits it in two. Its `repr` says how many. `extrude`, `revolve`, and
+`sweep` build every area and unite the solids; `loft` needs sections of one
+area each.
+
+| Signature | Behavior |
+| --- | --- |
+| `a + b`, `a - b`, `a & b` | Union, difference, and intersection of two profiles on one plane (to 1e-7 mm; facing either way). `-` and `&` raise `EmptyResultError` when nothing remains; `union`, `difference`, and `intersection` take profiles too, the last two returning `None` instead. Arcs stay exact. |
+| `offset(profile: Profile, /, *, distance: float) -> Profile` | Moves every boundary by `distance` mm: outward, away from the material, when positive, so corners grow round and holes shrink; inward when negative, so concave corners become arcs. Areas that grow into each other merge. |
+| `corners(profile: Profile, /) -> tuple[Point2D, ...]` | The sharp corners, where boundary curves meet at an angle, as points in the profile's plane; outer boundaries before their holes. |
+| `fillet(profile: Profile, corners: Iterable[Point2D], /, *, radius: float) -> Profile` | Rounds the given corners, points from `corners(profile)`, with arcs tangent to both curves. A point that is not a corner raises `ValueError`. |
+
+Kernel differences: SolidCore has no 2D offset or corner fillet, and
+`offset` and `fillet` of a profile raise `KernelError` there. springrep
+combines, offsets, and fillets profiles bounded by lines and arcs only, and
+refuses an offset that would split an area or swallow an edge; OCCT then
+returns the pieces, or raises `EmptyResultError` when nothing remains.
+
 Path evaluation uses a dimensionless parameter on [0, 1]. Each curve, a
 straight segment or a whole spline, covers an equal share of the interval.
 Within a spline the share follows its normalized knot parameter, and within an
@@ -97,7 +117,7 @@ them the parameter depends on the kernel.
 | `cone(*, base_radius: float \| base_diameter: float, top_radius: float \| top_diameter: float, height: float) -> Shape` | Cone or frustum on the Z axis, rising from z = 0 to `height`. The base is positive; the top is zero for a pointed cone, may be larger than the base, and may not equal it. Give one of radius or diameter for each end. |
 | `torus(*, major_radius: float, minor_radius: float) -> Shape` | Ring torus around the Z axis resting on z = 0. `major_radius` reaches the centre of the tube and is larger than the tube's `minor_radius`. |
 | `extrude(profile: Profile, *, distance: float) -> Shape` | Extrudes by a finite, nonzero signed distance along the normal of the profile's plane. |
-| `revolve(profile: Profile, *, axis_direction: Point3D, axis_origin: Point3D = (0.0, 0.0, 0.0), angle_deg: float = 360.0) -> Shape` | Revolves a single-boundary profile around a world axis in its plane. Angle is greater than zero and at most 360 degrees. |
+| `revolve(profile: Profile, *, axis_direction: Point3D, axis_origin: Point3D = (0.0, 0.0, 0.0), angle_deg: float = 360.0) -> Shape` | Revolves a profile around a world axis in its plane. SolidCore refuses holes. Angle is greater than zero and at most 360 degrees. |
 | `loft(sections: Iterable[Profile \| Curve \| Path], /, *, degree: int = 1) -> Shape` | Caps a solid through profiles, matched automatically, or through closed flat curves and paths with corresponding curves; not both. Sections must be flat and without holes, and a path that crosses itself raises `ValueError`. `degree` is the polynomial degree in the direction through the sections. |
 | `sweep(profile: Profile, path: Path \| Curve, /) -> Shape` | Sweeps a profile, including any holes, from the start of the path. The profile's plane must pass through the path's start, with its normal along the starting tangent. Sharp corners between straight segments are mitred; an arc must join its neighbours smoothly. |
 
@@ -111,7 +131,7 @@ z = 0. Position them with `place`, `translate`, `rotate`, or `mirror`.
 | `translate(shape: Shape, *, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> Shape` | Moves a copy by signed offsets along the world axes. |
 | `rotate(shape: Shape, *, axis_direction: Point3D, angle_deg: float, axis_origin: Point3D = (0.0, 0.0, 0.0)) -> Shape` | Rotates a copy about the line through `axis_origin` in the nonzero direction `axis_direction`. Positive angles follow the right-hand rule. |
 | `mirror(shape: Shape, *, normal: Point3D, origin: Point3D = (0.0, 0.0, 0.0)) -> Shape` | Reflects a copy across the plane through `origin` with the specified normal. |
-| `union(shape: Shape, /, *shapes: Shape) -> Shape` | Material in any operand. `union(*parts)` combines many shapes in one kernel operation. `left + right` unites two. |
+| `union(shape: Shape, /, *shapes: Shape) -> Shape` | Material in any operand; also takes profiles, see above. `union(*parts)` combines many shapes in one kernel operation. `left + right` unites two. |
 | `intersection(left: Shape, right: Shape, /) -> Shape \| None` | Material in both operands. Returns `None` if empty. `left & right` is the same operation but raises `EmptyResultError` instead. |
 | `difference(left: Shape, right: Shape, /) -> Shape \| None` | Material in `left` after removing `right`. Returns `None` if empty. `left - right` is the same operation but raises `EmptyResultError` (a `ValueError` subclass) instead, so chained subtraction never yields `None`. |
 

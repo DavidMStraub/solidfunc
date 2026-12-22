@@ -6,6 +6,7 @@ import math
 from collections.abc import Sequence
 from typing import final
 
+import nanocct.TopoDS as TopoDS
 from nanocct.BRepAlgoAPI import BRepAlgoAPI_Cut
 from nanocct.BRepBuilderAPI import (
     BRepBuilderAPI_MakeWire,
@@ -203,7 +204,7 @@ def _loft(sections: list[tuple[Profile, PlaneTuple]], degree: int) -> Shape:
     _check_degree(len(sections), degree)
     wires = []
     for profile, plane in sections:
-        if profile.holes:
+        if profile.hole_count:
             raise ValueError("loft sections must not have holes")
         wires.append(profile.wires(placement(plane))[0])
     return _lofted(wires, degree, match=True)
@@ -303,11 +304,12 @@ def _sweep(profile: Profile, plane: PlaneTuple, path: Path3D) -> Shape:
 
     def build() -> TopoDS_Shape:
         spine = path.wire()
+        outer_wire, *hole_wires = profile.wires(place)
         outer, *holes = [
             _pipe(spine, wire)
             for wire in (
-                profile.wires(place)[0],
-                *(Profile(hole, ()).wires(place)[0] for hole in profile.holes),
+                outer_wire,
+                *(TopoDS.Wire(hole.Reversed()) for hole in hole_wires),
             )
         ]
         for hole in holes:

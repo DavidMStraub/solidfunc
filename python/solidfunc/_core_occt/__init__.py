@@ -41,6 +41,12 @@ from ._planar import (
     _path,
     _profile,
 )
+from ._regions import (
+    _profile_boolean,
+    _profile_corners,
+    _profile_fillet,
+    _profile_offset,
+)
 from ._solid import (
     _area,
     _bounds,
@@ -130,6 +136,10 @@ __all__ = [
     "_place_path",
     "_polyline3d",
     "_profile",
+    "_profile_boolean",
+    "_profile_corners",
+    "_profile_fillet",
+    "_profile_offset",
     "_revolve",
     "_rotate",
     "_shell",

@@ -7,7 +7,7 @@ package, which wraps them with their backend in ``Shape``, ``Face``, ``Edge``,
 ``solidfunc.KernelError`` for what it refuses.
 """
 
-from typing import Protocol, TypeAlias
+from typing import Literal, Protocol, TypeAlias
 
 from ._kinds import EdgeKind, FaceKind
 
@@ -34,7 +34,10 @@ class NativePath2D(Protocol):
 
 
 class NativeProfile(Protocol):
-    """A flat region in plane coordinates."""
+    """One flat area, less any holes, in plane coordinates."""
+
+    @property
+    def hole_count(self) -> int: ...
 
 
 class NativePath3D(Protocol):
@@ -145,6 +148,21 @@ class Kernel(Protocol):
     def _path(self, curves: list[NativeCurve2D]) -> NativePath2D: ...
     def _profile(
         self, outer: NativePath2D, holes: list[NativePath2D]
+    ) -> NativeProfile: ...
+
+    # Profile operations; a profile of several areas is a list of regions.
+    def _profile_boolean(
+        self,
+        a: list[NativeProfile],
+        b: list[NativeProfile],
+        op: Literal["union", "difference", "intersection"],
+    ) -> list[NativeProfile]: ...
+    def _profile_offset(
+        self, profile: NativeProfile, distance: float
+    ) -> list[NativeProfile]: ...
+    def _profile_corners(self, profile: NativeProfile) -> list[Point2]: ...
+    def _profile_fillet(
+        self, profile: NativeProfile, corners: list[Point2], radius: float
     ) -> NativeProfile: ...
 
     # Spatial paths.

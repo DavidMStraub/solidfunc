@@ -3,10 +3,13 @@
 from math import isfinite, radians
 from os import PathLike
 from pathlib import Path
-from typing import NamedTuple, TypeAlias, overload
+from typing import TYPE_CHECKING, NamedTuple, TypeAlias, overload
 
 from ._kernel import current
 from ._shape import Shape, same_kernel
+
+if TYPE_CHECKING:
+    from ._curves import Profile
 
 Point3D: TypeAlias = tuple[float, float, float]
 
@@ -154,40 +157,85 @@ def torus(*, major_radius: float, minor_radius: float) -> Shape:
     return Shape(k, k._torus((0.0, 0.0, minor_radius), major_radius, minor_radius))
 
 
-def union(shape: Shape, /, *shapes: Shape) -> Shape:
+@overload
+def union(shape: Shape, /, *shapes: Shape) -> Shape: ...
+@overload
+def union(shape: "Profile", /, *shapes: "Profile") -> "Profile": ...
+def union(shape: "Shape | Profile", /, *shapes: "Shape | Profile") -> "Shape | Profile":
     """Return the material in any operand, preserving all inputs.
 
-    Accepts one or more shapes, so ``union(*parts)`` combines a whole list
-    in one kernel operation. Disconnected regions are kept together in one
-    opaque geometry value. ``left + right`` unites two shapes.
+    Takes one or more shapes, or one or more profiles on one plane. So
+    ``union(*parts)`` combines a whole list of shapes in one kernel
+    operation. Disconnected regions are kept together in one value.
+    ``left + right`` unites two shapes or two profiles.
     """
+    if not isinstance(shape, Shape):
+        from ._curves import _combined, _require
+
+        result = _require("union", shape)
+        for other in shapes:
+            united = _combined("union", result, other)
+            assert united is not None  # a union of nonempty profiles is never empty
+            result = united
+        return result
     k = same_kernel("union", (shape, *shapes))
-    if len(shapes) == 1:
-        return Shape(k, k._union(shape._native, shapes[0]._native))
-    return Shape(k, k._union_all([s._native for s in (shape, *shapes)]))
+    natives = [_shape("union", s)._native for s in shapes]
+    if len(natives) == 1:
+        return Shape(k, k._union(shape._native, natives[0]))
+    return Shape(k, k._union_all([shape._native, *natives]))
 
 
-def intersection(left: Shape, right: Shape, /) -> Shape | None:
-    """Return the solid material shared by ``left`` and ``right``.
+def _shape(operation: str, value: object) -> Shape:
+    if not isinstance(value, Shape):
+        raise TypeError(f"{operation} takes shapes, not {type(value).__name__}")
+    return value
 
-    Return ``None`` when there is no shared solid material. Both inputs are
+
+@overload
+def intersection(left: Shape, right: Shape, /) -> Shape | None: ...
+@overload
+def intersection(left: "Profile", right: "Profile", /) -> "Profile | None": ...
+def intersection(
+    left: "Shape | Profile", right: "Shape | Profile", /
+) -> "Shape | Profile | None":
+    """Return the material shared by ``left`` and ``right``: two shapes, or two
+    profiles on one plane.
+
+    Return ``None`` when they share no material. Both inputs are
     preserved. The ``&`` operator does the same but raises
     ``EmptyResultError`` instead of returning ``None``.
     """
-    k = same_kernel("intersection", (left, right))
-    result = k._intersection(left._native, right._native)
+    if not isinstance(left, Shape):
+        from ._curves import _combined
+
+        return _combined("intersection", left, right)
+    other = _shape("intersection", right)
+    k = same_kernel("intersection", (left, other))
+    result = k._intersection(left._native, other._native)
     return None if result is None else Shape(k, result)
 
 
-def difference(left: Shape, right: Shape, /) -> Shape | None:
-    """Subtract ``right`` from ``left``, preserving both inputs.
+@overload
+def difference(left: Shape, right: Shape, /) -> Shape | None: ...
+@overload
+def difference(left: "Profile", right: "Profile", /) -> "Profile | None": ...
+def difference(
+    left: "Shape | Profile", right: "Shape | Profile", /
+) -> "Shape | Profile | None":
+    """Subtract ``right`` from ``left``: two shapes, or two profiles on one plane.
 
-    Return ``None`` when no material remains. Disconnected remaining regions
-    are kept together in one opaque geometry value. The ``-`` operator does
-    the same but raises ``EmptyResultError`` instead of returning ``None``.
+    Return ``None`` when no material remains. Both inputs are preserved, and
+    disconnected remaining regions are kept together in one value. The
+    ``-`` operator does the same but raises ``EmptyResultError`` instead of
+    returning ``None``.
     """
-    k = same_kernel("difference", (left, right))
-    result = k._difference(left._native, right._native)
+    if not isinstance(left, Shape):
+        from ._curves import _combined
+
+        return _combined("difference", left, right)
+    other = _shape("difference", right)
+    k = same_kernel("difference", (left, other))
+    result = k._difference(left._native, other._native)
     return None if result is None else Shape(k, result)
 
 

@@ -16,6 +16,7 @@ use springrep::{Error, boolean, edit, measure, primitive, step};
 mod mesh;
 mod modeling;
 mod planar;
+mod regions;
 mod topology;
 
 // solidfunc defines its errors once, for every kernel.
@@ -361,5 +362,6 @@ fn _core_springrep(module: &Bound<'_, PyModule>) -> PyResult<()> {
     topology::register(module)?;
     modeling::register(module)?;
     mesh::register(module)?;
-    planar::register(module)
+    planar::register(module)?;
+    regions::register(module)
 }

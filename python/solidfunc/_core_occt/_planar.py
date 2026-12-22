@@ -11,9 +11,13 @@ import nanocct.TopoDS as TopoDS
 from nanocct.BRepBuilderAPI import (
     BRepBuilderAPI_MakeFace,
     BRepBuilderAPI_MakeWire,
+    BRepBuilderAPI_Transform,
 )
 from nanocct.BRepPrimAPI import BRepPrimAPI_MakePrism
-from nanocct.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt, gp_Vec
+from nanocct.BRepTools import BRepTools
+from nanocct.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt, gp_Trsf, gp_Vec
+from nanocct.TopAbs import TopAbs_Orientation, TopAbs_ShapeEnum
+from nanocct.TopExp import TopExp_Explorer
 from nanocct.TopoDS import TopoDS_Edge, TopoDS_Face, TopoDS_Wire
 
 from ._base import (
@@ -31,6 +35,8 @@ PlaneTuple = tuple[
     tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]
 ]
 TAU = 2 * math.pi
+# World XY, the plane every profile is built on.
+_XY = gp_Pln(gp_Ax3())
 
 
 @final
@@ -127,37 +133,49 @@ Path2D.__module__ = "solidfunc.planar"
 
 @final
 class Profile:
-    """An opaque planar region constructed by solidfunc."""
+    """An opaque planar region constructed by solidfunc: one face on world XY."""
 
-    __slots__ = ("holes", "outer")
+    __slots__ = ("_face",)
 
-    def __init__(self, outer: Path2D, holes: tuple[Path2D, ...]) -> None:
-        self.outer = outer
-        self.holes = holes
+    def __init__(self, face: TopoDS_Face) -> None:
+        if face.Orientation() == TopAbs_Orientation.TopAbs_REVERSED:
+            face = TopoDS.Face(face.Reversed())
+        self._face = face  # on world XY, facing +Z
+
+    @property
+    def hole_count(self) -> int:
+        return len(_face_wires(self._face)) - 1
 
     def __repr__(self) -> str:
-        if not self.holes:
+        holes = self.hole_count
+        if not holes:
             return "<Profile>"
-        return f"<Profile with {repr_count(len(self.holes), 'hole')}>"
+        return f"<Profile with {repr_count(holes, 'hole')}>"
+
+    def face(self, place: _Placement) -> TopoDS_Face:
+        """The region on a plane, facing along its normal."""
+        trsf = gp_Trsf()
+        trsf.SetDisplacement(gp_Ax3(), gp_Ax3(place.origin, place.normal, place.x))
+        return TopoDS.Face(BRepBuilderAPI_Transform(self._face, trsf, True).Shape())
 
     def wires(self, place: _Placement) -> list[TopoDS_Wire]:
         """The outer wire counterclockwise about the plane's normal, then the holes
         clockwise."""
-        return [
-            _wire(path, place, outer=index == 0)
-            for index, path in enumerate((self.outer, *self.holes))
-        ]
-
-    def face(self, place: _Placement) -> TopoDS_Face:
-        outer, *holes = self.wires(place)
-        plane = gp_Pln(gp_Ax3(place.origin, place.normal, place.x))
-        make = BRepBuilderAPI_MakeFace(plane, outer, True)
-        for hole in holes:
-            make.Add(hole)
-        return make.Face()
+        face = self.face(place)
+        outer = BRepTools.OuterWire_s(face)
+        return [outer, *(w for w in _face_wires(face) if not w.IsSame(outer))]
 
 
 Profile.__module__ = "solidfunc"
+
+
+def _face_wires(face: TopoDS_Face) -> list[TopoDS_Wire]:
+    found = []
+    explorer = TopExp_Explorer(face, TopAbs_ShapeEnum.TopAbs_WIRE)
+    while explorer.More():
+        found.append(TopoDS.Wire(explorer.Current()))
+        explorer.Next()
+    return found
 
 
 class _Placement:
@@ -352,7 +370,13 @@ def _profile(outer: Path2D, holes: list[Path2D]) -> Profile:
     for name, path in [("profile", outer), *(("profile hole", h) for h in holes)]:
         if _signed_area(path.polygon()) == 0:
             raise ValueError(f"{name} requires a nonzero signed area")
-    return Profile(outer, tuple(holes))
+    place = placement(((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
+    boundaries = (outer, *holes)
+    wires = [_wire(b, place, outer=index == 0) for index, b in enumerate(boundaries)]
+    make = BRepBuilderAPI_MakeFace(_XY, wires[0], True)
+    for wire in wires[1:]:
+        make.Add(wire)
+    return Profile(make.Face())
 
 
 def _extrude(profile: Profile, distance: float, plane: PlaneTuple) -> Shape:

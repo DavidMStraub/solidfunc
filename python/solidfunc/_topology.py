@@ -1,10 +1,11 @@
 """Inspect a shape and apply finishing operations to its topology."""
 
 from collections.abc import Iterable
-from typing import Any, Literal
+from typing import Any, Literal, cast, overload
 
 from ._api import _positive
 from ._backend import Kernel
+from ._curves import Point2D, Profile, _fillet_profile
 from ._shape import Edge, Face, Shape, Vertex, same_kernel
 
 
@@ -99,16 +100,35 @@ def _natives(
 _MAX_THICKNESS = 1e6
 
 
-def fillet(shape: Shape, edges: Iterable[Edge], /, *, radius: float) -> Shape:
-    """Round the selected edges of a copy using a constant radius.
+@overload
+def fillet(shape: Shape, edges: Iterable[Edge], /, *, radius: float) -> Shape: ...
+@overload
+def fillet(
+    shape: Profile, corners: Iterable[Point2D], /, *, radius: float
+) -> Profile: ...
+def fillet(
+    shape: Shape | Profile,
+    edges: Iterable[Edge] | Iterable[Point2D],
+    /,
+    *,
+    radius: float,
+) -> Shape | Profile:
+    """Round the selected edges of a shape, or corners of a profile, with a
+    constant radius.
 
-    ``edges`` must contain distinct references obtained from this
-    exact ``shape``. ``radius`` is positive, finite, and in millimetres.
-    The kernel may refuse a radius that does not fit the geometry.
+    For a shape, ``edges`` must contain distinct references obtained from
+    this exact ``shape``. For a profile, give corner points from
+    ``corners(profile)``; each becomes an arc tangent to both curves that
+    meet there. ``radius`` is positive, finite, and in millimetres. The
+    kernel may refuse a radius that does not fit the geometry. SolidCore
+    has no 2D fillet and raises ``KernelError`` for profiles.
     """
+    if isinstance(shape, Profile):
+        return _fillet_profile(shape, cast("Iterable[Point2D]", edges), radius)
     _positive("radius", radius)
     k = same_kernel("fillet", (shape,))
-    return Shape(k, k._fillet(shape._native, _some_edges("fillet", k, edges), radius))
+    chosen = _some_edges("fillet", k, cast("Iterable[Edge]", edges))
+    return Shape(k, k._fillet(shape._native, chosen, radius))
 
 
 def shell(

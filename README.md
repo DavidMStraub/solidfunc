@@ -161,10 +161,12 @@ solidfunc borrows many ideas from CadQuery and build123d.
 ### Coverage
 
 solidfunc builds single solids from primitives, extrusions, revolutions,
-lofts, and sweeps of profiles drawn with lines, arcs, ellipses, and splines, with booleans, placement, fillets, chamfers, and
+lofts, and sweeps of profiles drawn with lines, arcs, ellipses, and splines.
+Profiles combine with booleans and, except on SolidCore, take offsets and
+corner fillets. Solids get booleans, placement, fillets, chamfers, and
 shelling, face and edge queries, volume, area, and centroid, and STEP import
-and export. Assemblies, colours, open sheets and shells, and 2D operations
-on profiles aren't supported yet. solidfunc is below 1.0: a new minor
+and export. Assemblies, colours, and open sheets and shells aren't supported
+yet. solidfunc is below 1.0: a new minor
 version, such as 0.2, can change the API.
 
 ### Findings
