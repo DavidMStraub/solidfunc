@@ -136,3 +136,27 @@ def test_step_io_error(tmp_path: Path) -> None:
     block = sf.box(size_x=1, size_y=2, size_z=3)
     with pytest.raises(FileNotFoundError):
         sf.export_step(block, tmp_path / "missing" / "block.step")
+
+
+def test_step_names_are_part21_ascii(tmp_path: Path) -> None:
+    """Part 21 files are 7-bit ASCII: other characters in a name are escaped, and a
+    name is written as given, the same in every file."""
+    part = sf.box(size_x=1, size_y=1, size_z=1)
+    for attempt in range(2):
+        path = tmp_path / f"part{attempt}.step"
+        sf.export_step(part, path, name="Dübel")
+        data = path.read_bytes()
+        assert data.isascii()
+        assert b"'D\\X2\\00FC\\X0\\bel'" in data
+        assert sf.volume(sf.import_step(path)) == pytest.approx(1)
+
+
+@pytest.mark.parametrize("unit", ["inch", "metre"])
+def test_step_files_in_other_units_are_read_in_millimetres(unit: str) -> None:
+    """A STEP file's own length unit governs. The files hold a 1 x 1 x 2 inch box,
+    written by OCCT in inches and in metres."""
+    path = Path(__file__).parent / "data" / f"box-{unit}.step"
+    part = sf.import_step(path)
+    assert sf.volume(part) == pytest.approx(25.4 * 25.4 * 50.8, rel=1e-9)
+    for corner, expected in zip(sf.bounds(part).max, (25.4, 25.4, 50.8), strict=True):
+        assert corner == pytest.approx(expected, abs=1e-6)

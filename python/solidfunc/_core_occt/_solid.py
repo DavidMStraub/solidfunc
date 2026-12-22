@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -21,11 +22,13 @@ from nanocct.gp import gp_Ax1, gp_Ax2, gp_Trsf
 from nanocct.IFSelect import IFSelect_ReturnStatus
 from nanocct.Interface import Interface_Static
 from nanocct.Message import Message
+from nanocct.StepBasic import StepBasic_Product
 from nanocct.STEPControl import (
     STEPControl_Reader,
     STEPControl_StepModelType,
     STEPControl_Writer,
 )
+from nanocct.TCollection import TCollection_HAsciiString
 from nanocct.TopAbs import TopAbs_ShapeEnum
 from nanocct.TopExp import TopExp_Explorer
 from nanocct.TopoDS import TopoDS_Shape
@@ -206,6 +209,19 @@ def _quiet() -> Iterator[None]:
             messenger.AddPrinter(printer)
 
 
+def _part21(text: str) -> str:
+    """STEP text in the 7-bit ASCII Part 21 requires: OCCT writes non-ASCII
+    characters as they are, so each run of them becomes a ``\\X2\\`` (or, past
+    U+FFFF, ``\\X4\\``) escape. Such characters occur only inside strings."""
+
+    def escaped(run: str) -> str:
+        if all(ord(c) <= 0xFFFF for c in run):
+            return "\\X2\\" + "".join(f"{ord(c):04X}" for c in run) + "\\X0\\"
+        return "\\X4\\" + "".join(f"{ord(c):08X}" for c in run) + "\\X0\\"
+
+    return re.sub(r"[^\x00-\x7f]+", lambda m: escaped(m.group()), text)
+
+
 def _step_text(shape: Shape, file_name: str, name: str) -> str:
     """STEP AP242 text, with ``name`` on the product: OCCT leaves the solid unnamed."""
 
@@ -213,18 +229,25 @@ def _step_text(shape: Shape, file_name: str, name: str) -> str:
         writer = STEPControl_Writer()
         # Set once the writer has loaded OCCT's STEP settings; they stay set.
         Interface_Static.SetCVal_s("write.step.schema", "AP242DIS")
-        Interface_Static.SetCVal_s("write.step.product.name", name)
         status = writer.Transfer(shape.occt, STEPControl_StepModelType.STEPControl_AsIs)
         if status != IFSelect_ReturnStatus.IFSelect_RetDone:
             raise KernelError(
                 f"export_step: OCCT could not translate the shape ({status.name})"
             )
+        # Named here, not by OCCT's product-name setting, which appends a count of
+        # the files written so far.
+        model = writer.Model()
+        for index in range(1, model.NbEntities() + 1):
+            entity = model.Value(index)
+            if isinstance(entity, StepBasic_Product):
+                entity.SetId(TCollection_HAsciiString(name))
+                entity.SetName(TCollection_HAsciiString(name))
         status, text = writer.WriteStream()
         if status != IFSelect_ReturnStatus.IFSelect_RetDone:
             raise KernelError(
                 f"export_step: OCCT could not write the file ({status.name})"
             )
-        return text
+        return _part21(text)
 
     with _quiet():
         return kernel_call("export_step", write)

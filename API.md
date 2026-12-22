@@ -187,7 +187,7 @@ at runtime, and a type checker rejects a misspelled comparison such as
 | `centroid(shape: Shape, *, relative_tolerance: float = 1e-9) -> Point3D` | Returns the centroid of the volume, the centre of mass at uniform density. Unlike `bounds(shape).center`, it depends on where the material is. |
 | `import_step(path: str \| PathLike[str], /) -> Shape` | Reads a STEP file and merges all closed solids into one shape, placed in world coordinates. Part identity is not kept. |
 | `export_step(shape: Shape, path: str \| PathLike[str], *, name: str = "Part") -> None` | Writes STEP AP242, using `name` as the part label. Overwrites an existing file. |
-| `import_shape(obj: object, /) -> Shape` | Imports a part or assembly from another CAD library, such as CadQuery or build123d. An assembly becomes one shape with every part at its place; names and colours are not kept. Each call converts the part, so import it once and reuse the result. |
+| `import_shape(obj: object, /) -> Shape` | Imports a part or assembly from another CAD library, such as CadQuery or build123d. An assembly becomes one shape with every part at its place, combined by a boolean union, so parts that touch or overlap merge; names and colours are not kept. Each call converts the part, so import it once and reuse the result. |
 
 ## Exchange with other libraries
 

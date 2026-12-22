@@ -55,7 +55,8 @@ def import_shape(obj: object, /) -> Shape:
     ``obj`` is, for example, a CadQuery or build123d part. This works with
     any library that supports the ``__cad_interface__`` protocol and can
     provide STEP. An assembly becomes one shape with every part at its
-    place; names and colours are not kept. Each call converts the part, so
+    place, combined by a boolean union, since a solidfunc shape is a solid:
+    parts that touch or overlap merge. Names and colours are not kept. Each call converts the part, so
     import it once and reuse the result.
     """
     method = getattr(obj, "__cad_interface__", None)
