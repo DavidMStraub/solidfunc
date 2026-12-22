@@ -5,8 +5,8 @@ from os import PathLike
 from pathlib import Path
 from typing import NamedTuple, TypeAlias, overload
 
-from . import _core
-from ._core import Shape
+from ._kernel import current
+from ._shape import Shape, same_kernel
 
 Point3D: TypeAlias = tuple[float, float, float]
 
@@ -45,7 +45,8 @@ def box(*, size_x: float, size_y: float, size_z: float) -> Shape:
     """
     for name, value in (("size_x", size_x), ("size_y", size_y), ("size_z", size_z)):
         _positive(name, value)
-    return _core._box((-size_x / 2, -size_y / 2, 0.0), (size_x, size_y, size_z))
+    k = current()
+    return Shape(k, k._box((-size_x / 2, -size_y / 2, 0.0), (size_x, size_y, size_z)))
 
 
 def _radius(
@@ -86,7 +87,8 @@ def cylinder(
     """
     size = _radius(radius, diameter)
     _positive("height", height)
-    return _core._cylinder((0.0, 0.0, 0.0), size, height)
+    k = current()
+    return Shape(k, k._cylinder((0.0, 0.0, 0.0), size, height))
 
 
 @overload
@@ -102,7 +104,8 @@ def sphere(*, radius: float | None = None, diameter: float | None = None) -> Sha
     ``translate`` or ``place``.
     """
     size = _radius(radius, diameter)
-    return _core._sphere((0.0, 0.0, size), size)
+    k = current()
+    return Shape(k, k._sphere((0.0, 0.0, size), size))
 
 
 @overload
@@ -130,7 +133,8 @@ def cone(
     _positive("height", height)
     if top == base:
         raise ValueError("top and base are equal; use cylinder() instead")
-    return _core._cone((0.0, 0.0, 0.0), base, top, height)
+    k = current()
+    return Shape(k, k._cone((0.0, 0.0, 0.0), base, top, height))
 
 
 def torus(*, major_radius: float, minor_radius: float) -> Shape:
@@ -146,7 +150,8 @@ def torus(*, major_radius: float, minor_radius: float) -> Shape:
     _positive("minor_radius", minor_radius)
     if minor_radius >= major_radius:
         raise ValueError("minor_radius must be smaller than major_radius")
-    return _core._torus((0.0, 0.0, minor_radius), major_radius, minor_radius)
+    k = current()
+    return Shape(k, k._torus((0.0, 0.0, minor_radius), major_radius, minor_radius))
 
 
 def union(shape: Shape, /, *shapes: Shape) -> Shape:
@@ -156,9 +161,10 @@ def union(shape: Shape, /, *shapes: Shape) -> Shape:
     in one kernel operation. Disconnected regions are kept together in one
     opaque geometry value. ``left + right`` unites two shapes.
     """
+    k = same_kernel("union", (shape, *shapes))
     if len(shapes) == 1:
-        return _core._union(shape, shapes[0])
-    return _core._union_all([shape, *shapes])
+        return Shape(k, k._union(shape._native, shapes[0]._native))
+    return Shape(k, k._union_all([s._native for s in (shape, *shapes)]))
 
 
 def intersection(left: Shape, right: Shape, /) -> Shape | None:
@@ -168,7 +174,9 @@ def intersection(left: Shape, right: Shape, /) -> Shape | None:
     preserved. The ``&`` operator does the same but raises
     ``EmptyResultError`` instead of returning ``None``.
     """
-    return _core._intersection(left, right)
+    k = same_kernel("intersection", (left, right))
+    result = k._intersection(left._native, right._native)
+    return None if result is None else Shape(k, result)
 
 
 def difference(left: Shape, right: Shape, /) -> Shape | None:
@@ -178,7 +186,9 @@ def difference(left: Shape, right: Shape, /) -> Shape | None:
     are kept together in one opaque geometry value. The ``-`` operator does
     the same but raises ``EmptyResultError`` instead of returning ``None``.
     """
-    return _core._difference(left, right)
+    k = same_kernel("difference", (left, right))
+    result = k._difference(left._native, right._native)
+    return None if result is None else Shape(k, result)
 
 
 def volume(shape: Shape, *, relative_tolerance: float = 1e-9) -> float:
@@ -188,7 +198,7 @@ def volume(shape: Shape, *, relative_tolerance: float = 1e-9) -> float:
     requested for the kernel's volume integration.
     """
     _positive("relative_tolerance", relative_tolerance)
-    return _core._volume(shape, relative_tolerance)
+    return same_kernel("volume", (shape,))._volume(shape._native, relative_tolerance)
 
 
 def area(shape: Shape, *, relative_tolerance: float = 1e-9) -> float:
@@ -199,7 +209,7 @@ def area(shape: Shape, *, relative_tolerance: float = 1e-9) -> float:
     integration.
     """
     _positive("relative_tolerance", relative_tolerance)
-    return _core._area(shape, relative_tolerance)
+    return same_kernel("area", (shape,))._area(shape._native, relative_tolerance)
 
 
 def centroid(shape: Shape, *, relative_tolerance: float = 1e-9) -> Point3D:
@@ -210,7 +220,8 @@ def centroid(shape: Shape, *, relative_tolerance: float = 1e-9) -> Point3D:
     kernel's integration.
     """
     _positive("relative_tolerance", relative_tolerance)
-    x, y, z = _core._centroid(shape, relative_tolerance)
+    k = same_kernel("centroid", (shape,))
+    x, y, z = k._centroid(shape._native, relative_tolerance)
     return x, y, z
 
 
@@ -220,7 +231,8 @@ def translate(shape: Shape, *, x: float = 0.0, y: float = 0.0, z: float = 0.0) -
     ``x``, ``y``, and ``z`` are signed offsets in millimetres along the
     world axes. Each defaults to zero and must be finite.
     """
-    return _core._translate(shape, (x, y, z))
+    k = same_kernel("translate", (shape,))
+    return Shape(k, k._translate(shape._native, (x, y, z)))
 
 
 def rotate(
@@ -237,7 +249,9 @@ def rotate(
     millimetres, and defaults to the world origin. ``angle_deg`` is a finite
     angle in degrees. Positive angles follow the right-hand rule.
     """
-    return _core._rotate(shape, axis_origin, axis_direction, radians(angle_deg))
+    k = same_kernel("rotate", (shape,))
+    angle = radians(angle_deg)
+    return Shape(k, k._rotate(shape._native, axis_origin, axis_direction, angle))
 
 
 def mirror(
@@ -251,7 +265,8 @@ def mirror(
     ``origin`` is a point in world millimetres. ``normal`` is a finite,
     nonzero direction vector and need not have unit length.
     """
-    return _core._mirror(shape, origin, normal)
+    k = same_kernel("mirror", (shape,))
+    return Shape(k, k._mirror(shape._native, origin, normal))
 
 
 def bounds(shape: Shape) -> Bounds:
@@ -261,7 +276,7 @@ def bounds(shape: Shape) -> Bounds:
     also provides ``size`` and ``center``.
     """
     # PyO3 converts Rust arrays to lists; expose tuples consistently in Python.
-    lower, upper = _core._bounds(shape)
+    lower, upper = same_kernel("bounds", (shape,))._bounds(shape._native)
     return Bounds((lower[0], lower[1], lower[2]), (upper[0], upper[1], upper[2]))
 
 
@@ -274,7 +289,8 @@ def export_step(shape: Shape, path: str | PathLike[str], *, name: str = "Part") 
     Geometry conversion completes before the output file is opened.
     """
     destination = Path(path)
-    text = _core._step_text(shape, destination.name, name)
+    k = same_kernel("export_step", (shape,))
+    text = k._step_text(shape._native, destination.name, name)
     destination.write_text(text, encoding="utf-8", newline="\n")
 
 
@@ -286,4 +302,6 @@ def import_step(path: str | PathLike[str], /) -> Shape:
     conversion failures raise ``KernelError``. Filesystem errors propagate
     as ``OSError`` subclasses.
     """
-    return _core._import_step(Path(path).read_bytes().decode("latin-1"))
+    text = Path(path).read_bytes().decode("latin-1")
+    k = current()
+    return Shape(k, k._import_step(text))

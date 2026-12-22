@@ -4,11 +4,11 @@ from collections.abc import Iterable
 from math import radians
 from typing import overload
 
-from . import _core
 from ._api import Point3D
-from ._core import Shape
 from ._curves import Curve, Path, Profile, _dot, _place, _sub
 from ._frame import Plane, _plane_tuple
+from ._kernel import current
+from ._shape import Shape, same_kernel
 
 
 def _require_profile(operation: str, value: object) -> Profile:
@@ -37,11 +37,12 @@ def extrude(profile: Profile, *, distance: float) -> Shape:
 
     ``distance`` is a finite, nonzero signed distance in millimetres.
     Positive follows the normal of the profile's plane, negative goes the
-    other way. Passing a curve or path instead of a ``Profile`` raises
-    ``TypeError``.
+    other way. The solid is built on the current kernel. Passing a curve or
+    path instead of a ``Profile`` raises ``TypeError``.
     """
     p = _require_profile("extrude", profile)
-    return _core._extrude(p._native, distance, _plane_tuple(p.plane))
+    k = current()
+    return Shape(k, k._extrude(p._native_in(k), distance, _plane_tuple(p.plane)))
 
 
 def revolve(
@@ -60,13 +61,15 @@ def revolve(
     touch the axis.
     """
     p = _require_profile("revolve", profile)
-    return _core._revolve(
-        p._native,
+    k = current()
+    native = k._revolve(
+        p._native_in(k),
         _plane_tuple(p.plane),
         axis_origin,
         axis_direction,
         radians(angle_deg),
     )
+    return Shape(k, native)
 
 
 def loft(sections: Iterable[Profile | Curve | Path], /, *, degree: int = 1) -> Shape:
@@ -84,11 +87,12 @@ def loft(sections: Iterable[Profile | Curve | Path], /, *, degree: int = 1) -> S
     profiles = [item for item in items if isinstance(item, Profile)]
     if profiles and len(profiles) < len(items):
         raise ValueError("loft sections must be all profiles, or all curves and paths")
+    k = current()
     if profiles:
-        pairs = [(p._native, _plane_tuple(p.plane)) for p in profiles]
-        return _core._loft(pairs, degree)
-    paths = [_path("loft", item)._spatial() for item in items]
-    return _core._loft_paths(paths, degree)
+        pairs = [(p._native_in(k), _plane_tuple(p.plane)) for p in profiles]
+        return Shape(k, k._loft(pairs, degree))
+    paths = [_path("loft", item)._spatial(k) for item in items]
+    return Shape(k, k._loft_paths(paths, degree))
 
 
 def sweep(profile: Profile, path: Path | Curve, /) -> Shape:
@@ -115,7 +119,9 @@ def sweep(profile: Profile, path: Path | Curve, /) -> Shape:
         )
     (sx, sy, sz), (nx, ny, nz) = start, plane.normal
     moved = p._moved((sx - offset * nx, sy - offset * ny, sz - offset * nz))
-    return _core._sweep(moved._native, _plane_tuple(moved.plane), route._spatial())
+    k = current()
+    native = k._sweep(moved._native_in(k), _plane_tuple(moved.plane), route._spatial(k))
+    return Shape(k, native)
 
 
 @overload
@@ -136,8 +142,10 @@ def place(
     primitive built at the origin therefore lands centred on the plane with
     its base on it, for example ``place(stud, Plane.from_face(top))``, and a
     profile drawn on world XY lands on the plane. The result has the type of
-    the input, and arcs stay exact.
+    the input, and arcs stay exact. A shape stays on its kernel.
     """
     if isinstance(item, Curve | Path | Profile):
         return _place(item, onto)
-    return _core._place(item, onto.origin, onto.x_dir, onto.y_dir, onto.normal)
+    k = same_kernel("place", (item,))
+    frame = onto.origin, onto.x_dir, onto.y_dir, onto.normal
+    return Shape(k, k._place(item._native, *frame))

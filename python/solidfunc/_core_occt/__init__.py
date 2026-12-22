@@ -10,7 +10,6 @@ import atexit
 import sys
 
 from ._base import (
-    EmptyResultError,
     KernelError,
     Shape,
     _difference,
@@ -92,7 +91,6 @@ __all__ = [
     "KERNEL",
     "Curve2D",
     "Edge",
-    "EmptyResultError",
     "Face",
     "KernelError",
     "Path2D",

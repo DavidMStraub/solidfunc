@@ -17,8 +17,8 @@ from collections.abc import Container, Sequence
 from uuid import uuid4
 
 from ._api import Point3D
-from ._core import Shape
 from ._mesh import Mesh, tessellate
+from ._shape import Shape
 
 __all__ = ["mimebundle"]
 

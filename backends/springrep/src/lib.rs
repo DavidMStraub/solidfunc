@@ -6,8 +6,8 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use pyo3::create_exception;
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::PyValueError;
+use pyo3::import_exception;
 use pyo3::prelude::*;
 use springrep::math::{Point3, Transform, Vec3};
 use springrep::topo::Brep;
@@ -18,8 +18,8 @@ mod modeling;
 mod planar;
 mod topology;
 
-create_exception!(_core_springrep, KernelError, PyRuntimeError);
-create_exception!(_core_springrep, EmptyResultError, PyValueError);
+// solidfunc defines its errors once, for every kernel.
+import_exception!(solidfunc._errors, KernelError);
 
 /// An opaque shape created by solidfunc's construction functions.
 #[pyclass(frozen, module = "solidfunc")]
@@ -29,29 +29,6 @@ pub(crate) struct Shape {
 
 #[pymethods]
 impl Shape {
-    fn __add__(&self, py: Python<'_>, other: &Shape) -> PyResult<Shape> {
-        _union(py, self, other)
-    }
-
-    /// Intersect like `intersection`, but raise `EmptyResultError` when the operands share no
-    /// material.
-    fn __and__(&self, py: Python<'_>, other: &Shape) -> PyResult<Shape> {
-        _intersection(py, self, other)?.ok_or_else(|| {
-            EmptyResultError::new_err(
-                "intersection found no shared material; use intersection() to receive None instead",
-            )
-        })
-    }
-
-    /// Subtract like `difference`, but raise `EmptyResultError` when no material remains.
-    fn __sub__(&self, py: Python<'_>, other: &Shape) -> PyResult<Shape> {
-        _difference(py, self, other)?.ok_or_else(|| {
-            EmptyResultError::new_err(
-                "subtraction removed all material; use difference() to receive None instead",
-            )
-        })
-    }
-
     fn __repr__(&self) -> String {
         let edges = self
             .brep
@@ -63,27 +40,6 @@ impl Shape {
             repr_count(self.brep.face_count(), "face"),
             repr_count(edges, "edge")
         )
-    }
-
-    #[pyo3(signature = (*, accept=None))]
-    fn __cad_interface__<'py>(
-        slf: &Bound<'py, Self>,
-        accept: Option<Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        slf.py()
-            .import("solidfunc._interface")?
-            .call_method1("_cad_interface", (slf, accept))
-    }
-
-    #[pyo3(signature = (include=None, exclude=None))]
-    fn _repr_mimebundle_<'py>(
-        slf: &Bound<'py, Self>,
-        include: Option<Bound<'py, PyAny>>,
-        exclude: Option<Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        slf.py()
-            .import("solidfunc._display")?
-            .call_method1("mimebundle", (slf, include, exclude))
     }
 }
 
@@ -383,11 +339,6 @@ fn _import_step(py: Python<'_>, text: &str) -> PyResult<Shape> {
 fn _core_springrep(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("KERNEL", "springrep")?;
     module.add_class::<Shape>()?;
-    module.add("KernelError", module.py().get_type::<KernelError>())?;
-    module.add(
-        "EmptyResultError",
-        module.py().get_type::<EmptyResultError>(),
-    )?;
     module.add_function(wrap_pyfunction!(_box, module)?)?;
     module.add_function(wrap_pyfunction!(_cylinder, module)?)?;
     module.add_function(wrap_pyfunction!(_sphere, module)?)?;

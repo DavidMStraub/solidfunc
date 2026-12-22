@@ -107,7 +107,9 @@ def _measure(case: Any, repeat: int, tolerance: float) -> Result:
 def _worker(names: list[str], repeat: int, tolerance: float) -> None:
     sys.path.insert(0, str(HERE))
     from cases import CASES
-    from solidfunc._kernel import KERNEL
+    from solidfunc import current_kernel
+
+    KERNEL = current_kernel()
 
     results = [
         asdict(_measure(case, repeat, tolerance))

@@ -1,12 +1,13 @@
 """An experimental functional Python CAD API on interchangeable B-rep kernels.
 
 Lengths are in millimetres; volumes are in cubic millimetres. Geometry is
-opaque and operations leave their inputs unchanged.
+opaque and operations leave their inputs unchanged. Every shape keeps the
+kernel that built it; ``kernel()`` and ``set_kernel()`` choose the kernel for
+new ones.
 """
 
 from importlib.metadata import version
 
-from . import _kernel  # noqa: F401  (first: it selects the kernel extension)
 from ._api import (
     Bounds,
     Point3D,
@@ -28,14 +29,6 @@ from ._api import (
     union,
     volume,
 )
-from ._core import (
-    Edge,
-    EmptyResultError,
-    Face,
-    KernelError,
-    Shape,
-    Vertex,
-)
 from ._curves import (
     Curve,
     Path,
@@ -54,11 +47,14 @@ from ._curves import (
     rectangle,
     spline,
 )
+from ._errors import EmptyResultError, KernelError
 from ._frame import Plane
-from ._interface import import_shape
+from ._interface import convert, import_shape
+from ._kernel import KernelName, available_kernels, current_kernel, kernel, set_kernel
 from ._kinds import EdgeKind, FaceKind
 from ._mesh import Mesh, tessellate
 from ._modeling import extrude, loft, place, revolve, sweep
+from ._shape import Edge, Face, Shape, Vertex
 from ._topology import chamfer, edges, faces, fillet, shell, vertices
 
 __version__ = version("solidfunc")
@@ -72,6 +68,7 @@ __all__ = [
     "Face",
     "FaceKind",
     "KernelError",
+    "KernelName",
     "Mesh",
     "Path",
     "Plane",
@@ -84,6 +81,7 @@ __all__ = [
     "arc",
     "arc_through",
     "area",
+    "available_kernels",
     "bezier",
     "bounds",
     "box",
@@ -91,6 +89,8 @@ __all__ = [
     "chamfer",
     "circle",
     "cone",
+    "convert",
+    "current_kernel",
     "cylinder",
     "difference",
     "edges",
@@ -102,6 +102,7 @@ __all__ = [
     "import_shape",
     "import_step",
     "intersection",
+    "kernel",
     "line",
     "loft",
     "mirror",
@@ -113,6 +114,7 @@ __all__ = [
     "rectangle",
     "revolve",
     "rotate",
+    "set_kernel",
     "shell",
     "sphere",
     "spline",

@@ -12,9 +12,11 @@ from itertools import pairwise
 from math import atan2, cos, dist, hypot, isfinite, pi, radians, sin
 from typing import TypeAlias, final, overload
 
-from . import _core, _splines
+from . import _splines
 from ._api import Point3D, _positive, _radius
+from ._backend import Kernel, NativeCurve2D, NativePath3D, NativeProfile
 from ._frame import _XY, Plane, _cross, _plane_tuple
+from ._kernel import current
 
 Point2D: TypeAlias = tuple[float, float]
 _Vector: TypeAlias = tuple[float, ...]
@@ -80,15 +82,16 @@ class _Spline:
 _Form: TypeAlias = _Line | _Arc | _Ellipse | _Spline
 
 
-def _native(form: _Form) -> _core.Curve2D:
+def _native(kernel: Kernel, form: _Form) -> NativeCurve2D:
     """The kernel's curve for a form in plane coordinates."""
     if isinstance(form, _Line):
-        return _core._line(_pair(form.a), _pair(form.b))
+        return kernel._line(_pair(form.a), _pair(form.b))
     if isinstance(form, _Arc):
-        return _core._arc(form.center, form.radius, form.start, form.sweep)
+        return kernel._arc(form.center, form.radius, form.start, form.sweep)
     if isinstance(form, _Ellipse):
-        return _core._ellipse(form.center, form.radius_x, form.radius_y, form.rotation)
-    return _core._bspline(form.degree, list(form.knots), [_pair(p) for p in form.poles])
+        return kernel._ellipse(form.center, form.radius_x, form.radius_y, form.rotation)
+    poles = [_pair(p) for p in form.poles]
+    return kernel._bspline(form.degree, list(form.knots), poles)
 
 
 def _pair(p: _Vector) -> Point2D:
@@ -144,22 +147,30 @@ class Curve:
 
     Construct curves with ``line``, ``arc``, ``circle``, ``ellipse``,
     ``arc_through``, ``spline``, and ``bezier``. A curve drawn with 2D points
-    knows its plane; one through world points has none.
+    knows its plane; one through world points has none. A curve belongs to
+    no kernel: each kernel that uses it gets its own copy.
     """
 
-    __slots__ = ("_form", "_native", "_plane")
+    __slots__ = ("_form", "_natives", "_plane")
 
     def __init__(
         self,
         form: _Form,
         plane: Plane | None,
-        native: _core.Curve2D | None = None,
+        natives: dict[str, NativeCurve2D] | None = None,
     ) -> None:
         self._form = form
         self._plane = plane
-        if plane is not None and native is None:
-            native = _native(form)
-        self._native = native
+        self._natives = dict(natives or {})
+        if plane is not None and not self._natives:
+            self._native_in(current())  # the kernel checks the curve
+
+    def _native_in(self, kernel: Kernel) -> NativeCurve2D:
+        """This flat curve on ``kernel``, in its plane's coordinates."""
+        native = self._natives.get(kernel.KERNEL)
+        if native is None:
+            native = self._natives[kernel.KERNEL] = _native(kernel, self._form)
+        return native
 
     @property
     def plane(self) -> Plane | None:
@@ -182,8 +193,9 @@ class Curve:
         return dist(self.start, self.end) <= JOIN_TOLERANCE
 
     def _world(self, end: int) -> Point3D:
-        if self._plane is not None and self._native is not None:
-            x, y = self._native.end if end else self._native.start
+        if self._plane is not None:
+            native = next(iter(self._natives.values()))
+            x, y = native.end if end else native.start
             return self._plane.point(x, y)
         form = self._form
         assert isinstance(form, _Line | _Spline)
@@ -205,7 +217,7 @@ class Curve:
 class Path:
     """Connected curves in traversal order, such as an outline or a sweep path."""
 
-    __slots__ = ("_curves", "_is_closed", "_native")
+    __slots__ = ("_curves", "_is_closed", "_natives")
 
     def __init__(self, curves: tuple[Curve, ...]) -> None:
         if not curves:
@@ -219,7 +231,7 @@ class Path:
                 )
         self._curves = curves
         self._is_closed = dist(curves[-1].end, curves[0].start) <= JOIN_TOLERANCE
-        self._native: _core.Path3D | None = None
+        self._natives: dict[str, NativePath3D] = {}
 
     @property
     def curves(self) -> tuple[Curve, ...]:
@@ -238,7 +250,7 @@ class Path:
         share follows the curve's own parameter. The parameter is
         dimensionless.
         """
-        return self._spatial().point_at(parameter)
+        return self._spatial(current()).point_at(parameter)
 
     def tangent_at(self, parameter: float) -> Point3D:
         """Return the unit tangent at a parameter from 0 to 1.
@@ -246,16 +258,17 @@ class Path:
         At a joint between curves, use the outgoing curve, and at the final
         end the incoming one.
         """
-        return self._spatial().tangent_at(parameter)
+        return self._spatial(current()).tangent_at(parameter)
 
     def __repr__(self) -> str:
         state = "closed" if self._is_closed else "open"
         return f"<Path {state}, {_count(len(self._curves), 'curve')}>"
 
-    def _spatial(self) -> _core.Path3D:
-        """The kernel's spatial path: runs on one plane are placed together."""
-        if self._native is None:
-            pieces: list[_core.Path3D] = []
+    def _spatial(self, kernel: Kernel) -> NativePath3D:
+        """The path on ``kernel``: runs of curves on one plane are placed together."""
+        native = self._natives.get(kernel.KERNEL)
+        if native is None:
+            pieces: list[NativePath3D] = []
             run: list[Curve] = []
 
             def flush() -> None:
@@ -263,18 +276,17 @@ class Path:
                     return
                 first = run[0]
                 if first._plane is not None:
-                    natives = [c._native for c in run if c._native is not None]
-                    flat = _core._path(natives)
-                    pieces.append(_core._place_path(flat, _plane_tuple(first._plane)))
+                    flat = kernel._path([c._native_in(kernel) for c in run])
+                    pieces.append(kernel._place_path(flat, _plane_tuple(first._plane)))
                 elif isinstance(first._form, _Line):
                     points = [first.start, *(c.end for c in run)]
-                    pieces.append(_core._polyline3d(points))
+                    pieces.append(kernel._polyline3d(points))
                 else:
                     form = first._form
                     assert isinstance(form, _Spline)
                     poles = [(p[0], p[1], p[2]) for p in form.poles]
                     pieces.append(
-                        _core._bspline3d(form.degree, list(form.knots), poles)
+                        kernel._bspline3d(form.degree, list(form.knots), poles)
                     )
                 run.clear()
 
@@ -283,8 +295,9 @@ class Path:
                     flush()
                 run.append(curve)
             flush()
-            self._native = pieces[0] if len(pieces) == 1 else _core._path3d(pieces)
-        return self._native
+            native = pieces[0] if len(pieces) == 1 else kernel._path3d(pieces)
+            self._natives[kernel.KERNEL] = native
+        return native
 
 
 def _same_run(a: Curve, b: Curve) -> bool:
@@ -298,23 +311,33 @@ class Profile:
     """A flat region on a plane: a closed outer boundary less any holes.
 
     Construct it with ``profile()``. It can be extruded, revolved, swept,
-    and lofted, and ``place`` carries it onto another plane.
+    and lofted, and ``place`` carries it onto another plane. Like a curve, it
+    belongs to no kernel.
     """
 
-    __slots__ = ("_loops", "_native", "_plane")
+    __slots__ = ("_loops", "_natives", "_plane")
 
     def __init__(
         self,
         plane: Plane,
         loops: tuple[tuple[_Form, ...], ...],
-        native: _core.Profile | None = None,
+        natives: dict[str, NativeProfile] | None = None,
     ) -> None:
         self._plane = plane
         self._loops = loops
+        self._natives = dict(natives or {})
+        if not self._natives:
+            self._native_in(current())  # the kernel checks the region
+
+    def _native_in(self, kernel: Kernel) -> NativeProfile:
+        """This region on ``kernel``, in its plane's coordinates."""
+        native = self._natives.get(kernel.KERNEL)
         if native is None:
-            outer, *holes = (_core._path([_native(f) for f in loop]) for loop in loops)
-            native = _core._profile(outer, holes)
-        self._native = native
+            paths = [
+                kernel._path([_native(kernel, f) for f in loop]) for loop in self._loops
+            ]
+            native = self._natives[kernel.KERNEL] = kernel._profile(paths[0], paths[1:])
+        return native
 
     @property
     def plane(self) -> Plane:
@@ -602,7 +625,7 @@ def _spline_curve(form: _Spline, plane: Plane | None) -> Curve:
     if plane is None:
         # The kernel checks the knots and poles.
         poles = [_xyz(p) for p in form.poles]
-        _core._bspline3d(form.degree, list(form.knots), poles)
+        current()._bspline3d(form.degree, list(form.knots), poles)
     return Curve(form, plane)
 
 
@@ -808,7 +831,7 @@ def profile(outer: Curve | Path, /, *, holes: Iterable[Curve | Path] = ()) -> Pr
 
 def _placed_curve(curve: Curve, onto: Plane) -> Curve:
     if curve._plane is not None:
-        return Curve(curve._form, _placed_plane(curve._plane, onto), curve._native)
+        return Curve(curve._form, _placed_plane(curve._plane, onto), curve._natives)
     form = curve._form
 
     def at(p: _Vector) -> _Vector:
@@ -833,4 +856,4 @@ def _place(item: "Curve | Path | Profile", onto: Plane) -> "Curve | Path | Profi
         return _placed_curve(item, onto)
     if isinstance(item, Path):
         return Path(tuple(_placed_curve(c, onto) for c in item.curves))
-    return Profile(_placed_plane(item.plane, onto), item._loops, item._native)
+    return Profile(_placed_plane(item.plane, onto), item._loops, item._natives)

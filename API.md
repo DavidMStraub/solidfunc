@@ -17,6 +17,29 @@ tuple `(min, max)` of XYZ corners with `.size` and `.center` properties. Instant
 is a dataclass that can also be constructed directly. The native geometry
 and topology types are created by the functions listed below.
 
+## Kernels
+
+solidfunc runs on SolidCore (`"solidcore"`), springrep (`"springrep"`), and
+OCCT (`"occt"`), and can use several in one program. `KernelName` is the
+literal type of these names. Every `Shape` keeps the kernel that built it,
+`shape.kernel`, and every operation on a shape runs
+there, as do its faces, edges, and vertices. Curves, paths, and profiles
+belong to no kernel. Building from scratch, such as a primitive, an
+extrusion, a loft, or an import, uses the current kernel: `SOLIDFUNC_KERNEL`
+at start-up (default `solidcore`), then `set_kernel` or `kernel`.
+
+| Signature | Behavior |
+| --- | --- |
+| `kernel(name: KernelName, /)` | Context manager: new shapes are built on the named kernel inside the `with` block. Blocks nest, and each thread and task has its own. |
+| `set_kernel(name: KernelName, /) -> None` | Builds new shapes on the named kernel from now on; a `kernel` block still wins inside it. |
+| `current_kernel() -> KernelName` | The kernel that builds new shapes. |
+| `available_kernels() -> tuple[KernelName, ...]` | The installed kernels, loading each one to find out. |
+| `convert(shape: Shape, /, *, kernel: KernelName) -> Shape` | Rebuilds a shape on another kernel through STEP. Geometry carries over to the kernels' precision; references to faces, edges, and vertices do not, and faces may be split differently. A shape already on that kernel is returned as it is. |
+
+Shapes from different kernels don't mix: a boolean of two, or a fillet with
+edges from a shape on another kernel, raises `ValueError`. An unknown kernel
+name raises `ValueError`, and one that is not installed raises `ImportError`.
+
 ## Placement frames
 
 | Signature | Behavior |
@@ -153,7 +176,7 @@ protocol, without either side importing the other. Users don't call the
 protocol themselves:
 
 - `import_shape` reads a part from any library that supports the protocol
-  and can provide STEP. It raises `TypeError` for an object whose library
+  and can provide STEP, onto the current kernel. It raises `TypeError` for an object whose library
   doesn't support the protocol, and `ValueError` when the library can't
   provide STEP.
 - Tools that support the protocol, such as viewers or meshers, accept a
@@ -164,7 +187,7 @@ protocol themselves:
 Invalid argument values can raise `ValueError`. The operators `-` and `&`
 raise `EmptyResultError`, a `ValueError` subclass, when their result would be
 empty; `difference()` and `intersection()` return `None` instead.
-Kernel failures raise `KernelError` (a `RuntimeError` subclass). Filesystem errors from STEP exchange
+Kernel failures raise `KernelError` (a `RuntimeError` subclass), the same class on every kernel. Filesystem errors from STEP exchange
 propagate as `OSError` subclasses.
 
 

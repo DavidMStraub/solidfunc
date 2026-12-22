@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Container, Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from functools import cached_property
 from math import isfinite
-from typing import TYPE_CHECKING, Any, TypeVar, final
+from typing import Any, TypeVar, final
 
 import nanocct.TopoDS as TopoDS
 from nanocct.BRep import BRep_Tool
@@ -23,25 +23,14 @@ from nanocct.TopExp import TopExp
 from nanocct.TopoDS import TopoDS_Shape
 from nanocct.TopTools import TopTools_ShapeMapHasher
 
-if TYPE_CHECKING:
-    from .._interface import ShapeDict
+# solidfunc defines its errors once, for every kernel.
+from .._errors import KernelError as KernelError
 
 Point = tuple[float, float, float]
 T = TypeVar("T")
 
 # How far apart two path ends may be and still join, as on the other kernels.
 JOIN_TOLERANCE = 1e-7
-
-
-class KernelError(RuntimeError):
-    """An operation OCCT could not carry out."""
-
-
-class EmptyResultError(ValueError):
-    """A boolean operator left no material."""
-
-
-KernelError.__module__ = EmptyResultError.__module__ = "solidfunc"
 
 
 def kernel_call(operation: str, build: Callable[[], T]) -> T:
@@ -139,52 +128,11 @@ class Shape:
             if not BRep_Tool.Degenerated_s(TopoDS.Edge(self.edges.FindKey(i)))
         ]
 
-    def __add__(self, other: object, /) -> Shape:
-        if not isinstance(other, Shape):
-            return NotImplemented
-        return _union(self, other)
-
-    def __sub__(self, other: object, /) -> Shape:
-        if not isinstance(other, Shape):
-            return NotImplemented
-        result = _difference(self, other)
-        if result is None:
-            raise EmptyResultError(
-                "subtraction removed all material; "
-                "use difference() to receive None instead"
-            )
-        return result
-
-    def __and__(self, other: object, /) -> Shape:
-        if not isinstance(other, Shape):
-            return NotImplemented
-        result = _intersection(self, other)
-        if result is None:
-            raise EmptyResultError(
-                "intersection found no shared material; "
-                "use intersection() to receive None instead"
-            )
-        return result
-
     def __repr__(self) -> str:
         return (
             f"<Shape: {repr_count(self.faces.Size(), 'face')}, "
             f"{repr_count(len(self.real_edges), 'edge')}>"
         )
-
-    def __cad_interface__(self, *, accept: Sequence[str] | None = None) -> ShapeDict:
-        from .._interface import _cad_interface
-
-        return _cad_interface(self, accept)  # type: ignore[arg-type]
-
-    def _repr_mimebundle_(
-        self,
-        include: Container[str] | None = None,
-        exclude: Container[str] | None = None,
-    ) -> dict[str, str]:
-        from .._display import mimebundle
-
-        return mimebundle(self, include, exclude)  # type: ignore[arg-type]
 
 
 Shape.__module__ = "solidfunc"

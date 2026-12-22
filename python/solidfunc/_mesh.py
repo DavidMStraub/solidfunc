@@ -2,9 +2,8 @@
 
 from dataclasses import dataclass
 
-from . import _core
 from ._api import Point3D, _positive
-from ._core import Shape
+from ._shape import Shape, same_kernel
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +32,8 @@ def tessellate(shape: Shape, /, *, chord_tolerance: float | None = None) -> Mesh
     """
     if chord_tolerance is not None:
         _positive("chord_tolerance", chord_tolerance)
-    points, normals, triangles, edges = _core._tessellate(shape, chord_tolerance)
+    k = same_kernel("tessellate", (shape,))
+    points, normals, triangles, edges = k._tessellate(shape._native, chord_tolerance)
     return Mesh(
         tuple(points), tuple(normals), tuple(triangles), tuple(map(tuple, edges))
     )

@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from math import hypot, isfinite
 
 from ._api import Point3D
-from ._core import Face
+from ._shape import Face
 
 
 def _vector(value: Point3D) -> Point3D:

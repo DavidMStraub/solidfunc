@@ -12,8 +12,9 @@ the in-memory ``"ocp"`` shape or OCCT's BREP formats.
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, TypedDict
 
-from . import _core
-from ._core import Shape
+from ._backend import Kernel, NativeShape
+from ._kernel import KernelName, backend, current
+from ._shape import Shape, same_kernel
 
 FORMAT: Literal["step"] = "step"
 
@@ -36,7 +37,8 @@ def _cad_interface(shape: Shape, accept: Sequence[str] | None) -> ShapeDict:
             f"solidfunc offers only the {FORMAT!r} format; the consumer accepts "
             f"{list(accept)!r}"
         )
-    text = _core._step_text(shape, "", "Part")
+    k = same_kernel("__cad_interface__", (shape,))
+    text = k._step_text(shape._native, "", "Part")
     return {
         "version": 1,
         "type": "shape",
@@ -72,21 +74,39 @@ def import_shape(obj: object, /) -> Shape:
             f"unsupported __cad_interface__ version {result.get('version')!r}"
         )
     kind = result.get("type")
+    k = current()
     if kind == "shape":
-        return _read_shape(result)
+        return Shape(k, _read_shape(k, result))
     if kind == "assembly":
-        return _read_assembly(result)
+        return Shape(k, _read_assembly(k, result))
     raise ValueError(f"unknown __cad_interface__ type {kind!r}")
 
 
-def _read_shape(shape: Mapping[str, Any]) -> Shape:
+def convert(shape: Shape, /, *, kernel: KernelName) -> Shape:
+    """Return ``shape`` rebuilt on another kernel, by way of STEP.
+
+    The geometry carries over to the kernels' precision, but references to
+    the old shape's faces, edges, and vertices do not, and the new kernel may
+    split the faces differently. A shape already on ``kernel`` is returned
+    as it is. An unknown kernel raises ``ValueError``, and one that is not
+    installed raises ``ImportError``.
+    """
+    source = same_kernel("convert", (shape,))
+    target = backend(kernel)
+    if target is source:
+        return shape
+    text = source._step_text(shape._native, "", "Part")
+    return Shape(target, target._import_step(text))
+
+
+def _read_shape(kernel: Kernel, shape: Mapping[str, Any]) -> NativeShape:
     if shape.get("format") != FORMAT:
         raise ValueError(
             f"asked for {FORMAT!r} but the producer returned {shape.get('format')!r}"
         )
     data = shape["data"]
     # STEP files are ISO 8859-1; import_step decodes the same way.
-    return _core._import_step(bytes(data).decode("latin-1"))
+    return kernel._import_step(bytes(data).decode("latin-1"))
 
 
 _IDENTITY = [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
@@ -99,14 +119,14 @@ def _product(left: list[list[float]], right: list[list[float]]) -> list[list[flo
     ]
 
 
-def _read_assembly(assembly: Mapping[str, Any]) -> Shape:
-    geometry = [_read_shape(entry) for entry in assembly["shapes"]]
-    placed: list[Shape] = []
+def _read_assembly(kernel: Kernel, assembly: Mapping[str, Any]) -> NativeShape:
+    geometry = [_read_shape(kernel, entry) for entry in assembly["shapes"]]
+    placed: list[NativeShape] = []
 
     def visit(node: Mapping[str, Any], parent: list[list[float]]) -> None:
         location = _product(parent, [list(map(float, row)) for row in node["location"]])
         if node.get("shape") is not None:
-            placed.append(_placed(geometry[node["shape"]], location))
+            placed.append(_placed(kernel, geometry[node["shape"]], location))
         for child in node.get("children", ()):
             visit(child, location)
 
@@ -115,11 +135,13 @@ def _read_assembly(assembly: Mapping[str, Any]) -> Shape:
         raise ValueError("the assembly has no geometry")
     if len(placed) == 1:
         return placed[0]
-    return _core._union_all(placed)
+    return kernel._union_all(placed)
 
 
-def _placed(shape: Shape, matrix: list[list[float]]) -> Shape:
+def _placed(
+    kernel: Kernel, shape: NativeShape, matrix: list[list[float]]
+) -> NativeShape:
     """A copy of ``shape`` moved by a rigid 4×4 transform (column vectors)."""
     origin = (matrix[0][3], matrix[1][3], matrix[2][3])
     x, y, z = ((matrix[0][c], matrix[1][c], matrix[2][c]) for c in range(3))
-    return _core._place(shape, origin, x, y, z)
+    return kernel._place(shape, origin, x, y, z)

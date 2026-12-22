@@ -3,8 +3,8 @@
 //! Public functions and argument conventions live in the Python package. Bodies never expose
 //! a mutating method to Python; a transformation copies its input before editing the copy.
 
-use pyo3::create_exception;
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::PyValueError;
+use pyo3::import_exception;
 use pyo3::prelude::*;
 use solidcore_ops::{affine, Body, BooleanOp, Error, Result};
 use solidcore_step::write::product::{solidcore_bodies, Header};
@@ -16,8 +16,8 @@ mod step_import;
 mod step_trims;
 mod topology;
 
-create_exception!(_core, KernelError, PyRuntimeError);
-create_exception!(_core, EmptyResultError, PyValueError);
+// solidfunc defines its errors once, for every kernel.
+import_exception!(solidfunc._errors, KernelError);
 
 /// An opaque shape created by solidfunc's construction functions.
 #[pyclass(frozen, module = "solidfunc")]
@@ -27,30 +27,6 @@ struct Shape {
 
 #[pymethods]
 impl Shape {
-    fn __add__(&self, py: Python<'_>, other: &Shape) -> PyResult<Shape> {
-        _union(py, self, other)
-    }
-
-    /// Intersect like `intersection`, but raise `EmptyResultError` when the operands share no
-    /// material.
-    fn __and__(&self, py: Python<'_>, other: &Shape) -> PyResult<Shape> {
-        _intersection(py, self, other)?.ok_or_else(|| {
-            EmptyResultError::new_err(
-                "intersection found no shared material; use intersection() to receive None instead",
-            )
-        })
-    }
-
-    /// Subtract like `difference`, but raise `EmptyResultError` when no material remains,
-    /// so chained subtraction never yields `None`.
-    fn __sub__(&self, py: Python<'_>, other: &Shape) -> PyResult<Shape> {
-        _difference(py, self, other)?.ok_or_else(|| {
-            EmptyResultError::new_err(
-                "subtraction removed all material; use difference() to receive None instead",
-            )
-        })
-    }
-
     /// Face and edge counts. Bounds and volume would cost a kernel computation.
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
         let (record, _) = py
@@ -61,29 +37,6 @@ impl Shape {
             repr_count(record.faces.len(), "face"),
             repr_count(record.edges.len(), "edge")
         ))
-    }
-
-    /// The `__cad_interface__` protocol, delegated to `solidfunc._interface`.
-    #[pyo3(signature = (*, accept=None))]
-    fn __cad_interface__<'py>(
-        slf: &Bound<'py, Self>,
-        accept: Option<Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        slf.py()
-            .import("solidfunc._interface")?
-            .call_method1("_cad_interface", (slf, accept))
-    }
-
-    /// Notebook display, delegated to `solidfunc._display`.
-    #[pyo3(signature = (include=None, exclude=None))]
-    fn _repr_mimebundle_<'py>(
-        slf: &Bound<'py, Self>,
-        include: Option<Bound<'py, PyAny>>,
-        exclude: Option<Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        slf.py()
-            .import("solidfunc._display")?
-            .call_method1("mimebundle", (slf, include, exclude))
     }
 }
 
@@ -306,11 +259,6 @@ fn _step_text(py: Python<'_>, shape: &Shape, file_name: &str, name: &str) -> PyR
 fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("KERNEL", "solidcore")?;
     module.add_class::<Shape>()?;
-    module.add("KernelError", module.py().get_type::<KernelError>())?;
-    module.add(
-        "EmptyResultError",
-        module.py().get_type::<EmptyResultError>(),
-    )?;
     module.add_function(wrap_pyfunction!(_box, module)?)?;
     module.add_function(wrap_pyfunction!(_cylinder, module)?)?;
     module.add_function(wrap_pyfunction!(_sphere, module)?)?;

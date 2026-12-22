@@ -6,9 +6,9 @@ so a mark that stops being true shows up as an unexpected pass.
 """
 
 import pytest
-from solidfunc import _core
+import solidfunc as sf
 
-KERNEL: str = _core.KERNEL
+KERNEL: str = sf.current_kernel()
 
 
 def pytest_configure(config: pytest.Config) -> None:

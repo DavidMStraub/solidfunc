@@ -1,11 +1,11 @@
 """Inspect a shape and apply finishing operations to its topology."""
 
 from collections.abc import Iterable
-from typing import Literal
+from typing import Any, Literal
 
-from . import _core
 from ._api import _positive
-from ._core import Edge, Face, Shape, Vertex
+from ._backend import Kernel
+from ._shape import Edge, Face, Shape, Vertex, same_kernel
 
 
 def edges(scope: Shape | Face, /) -> tuple[Edge, ...]:
@@ -27,8 +27,10 @@ def edges(scope: Shape | Face, /) -> tuple[Edge, ...]:
     belong to this exact shape instance.
     """
     if isinstance(scope, Face):
-        return _core._face_edges(scope)
-    return _core._edges(scope)
+        k = scope._kernel
+        return tuple(Edge(k, e) for e in k._face_edges(scope._native))
+    k = same_kernel("edges", (scope,))
+    return tuple(Edge(k, e) for e in k._edges(scope._native))
 
 
 def faces(scope: Shape | Edge, /) -> tuple[Face, ...]:
@@ -45,8 +47,10 @@ def faces(scope: Shape | Edge, /) -> tuple[Face, ...]:
     this exact shape instance.
     """
     if isinstance(scope, Edge):
-        return _core._edge_faces(scope)
-    return _core._faces(scope)
+        k = scope._kernel
+        return tuple(Face(k, f) for f in k._edge_faces(scope._native))
+    k = same_kernel("faces", (scope,))
+    return tuple(Face(k, f) for f in k._faces(scope._native))
 
 
 def vertices(scope: Shape | Face | Edge, /) -> tuple[Vertex, ...]:
@@ -57,17 +61,38 @@ def vertices(scope: Shape | Face | Edge, /) -> tuple[Vertex, ...]:
     world XYZ coordinates in millimetres via ``point``.
     """
     if isinstance(scope, Face):
-        return _core._face_vertices(scope)
+        k = scope._kernel
+        return tuple(Vertex(k, v) for v in k._face_vertices(scope._native))
     if isinstance(scope, Edge):
-        return _core._edge_vertices(scope)
-    return _core._vertices(scope)
+        k = scope._kernel
+        return tuple(Vertex(k, v) for v in k._edge_vertices(scope._native))
+    k = same_kernel("vertices", (scope,))
+    return tuple(Vertex(k, v) for v in k._vertices(scope._native))
 
 
-def _some_edges(operation: str, edges: Iterable[Edge]) -> list[Edge]:
+def _some_edges(operation: str, kernel: Kernel, edges: Iterable[Edge]) -> list[Any]:
     selected = list(edges)
     if not selected:
         raise ValueError(f"{operation} needs at least one edge; none were given")
-    return selected
+    return _natives(operation, kernel, selected, Edge)
+
+
+def _natives(
+    operation: str, kernel: Kernel, references: list[Any], kind: type[Face | Edge]
+) -> list[Any]:
+    """The native references, which must come from a shape on ``kernel``."""
+    for reference in references:
+        if not isinstance(reference, kind):
+            raise TypeError(
+                f"{operation} takes {kind.__name__.lower()}s, "
+                f"not {type(reference).__name__}"
+            )
+        if reference._kernel is not kernel:
+            raise ValueError(
+                f"{operation} {kind.__name__.lower()}s must belong to this shape; "
+                "this one comes from a shape on another kernel"
+            )
+    return [reference._native for reference in references]
 
 
 # The kernel refuses offsets beyond this distance.
@@ -82,7 +107,8 @@ def fillet(shape: Shape, edges: Iterable[Edge], /, *, radius: float) -> Shape:
     The kernel may refuse a radius that does not fit the geometry.
     """
     _positive("radius", radius)
-    return _core._fillet(shape, _some_edges("fillet", edges), radius)
+    k = same_kernel("fillet", (shape,))
+    return Shape(k, k._fillet(shape._native, _some_edges("fillet", k, edges), radius))
 
 
 def shell(
@@ -108,7 +134,9 @@ def shell(
     if side not in ("inward", "outward"):
         raise ValueError('side must be "inward" or "outward"')
     signed = -thickness if side == "inward" else thickness
-    return _core._shell(shape, list(open_faces), signed)
+    k = same_kernel("shell", (shape,))
+    faces = _natives("shell", k, list(open_faces), Face)
+    return Shape(k, k._shell(shape._native, faces, signed))
 
 
 def chamfer(shape: Shape, edges: Iterable[Edge], /, *, setback: float) -> Shape:
@@ -120,4 +148,6 @@ def chamfer(shape: Shape, edges: Iterable[Edge], /, *, setback: float) -> Shape:
     does not fit the geometry.
     """
     _positive("setback", setback)
-    return _core._chamfer(shape, _some_edges("chamfer", edges), setback)
+    k = same_kernel("chamfer", (shape,))
+    chosen = _some_edges("chamfer", k, edges)
+    return Shape(k, k._chamfer(shape._native, chosen, setback))

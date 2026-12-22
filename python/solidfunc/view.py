@@ -4,8 +4,8 @@ from importlib import import_module
 from os import PathLike
 
 from ._api import Point3D
-from ._core import Shape
 from ._mesh import tessellate
+from ._shape import Shape
 
 __all__ = ["show"]
 

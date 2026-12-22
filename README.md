@@ -75,6 +75,20 @@ Set the environment variable to run a script on another kernel, unchanged:
 SOLIDFUNC_KERNEL=springrep python my_part.py
 ```
 
+Several kernels can also work in one program. Every shape keeps the kernel
+that built it, and operations on it run there; `with sf.kernel(...)` chooses
+the kernel for new shapes, and `sf.convert` moves a shape to another kernel
+through STEP:
+
+```python
+plate = sf.profile(sf.rectangle(size_x=40, size_y=20), holes=[sf.circle(radius=5)])
+part = sf.extrude(plate, distance=4)  # on the default kernel
+with sf.kernel("occt"):
+    twin = sf.extrude(plate, distance=4)  # the same profile, on OCCT
+print(part.kernel, twin.kernel, sf.volume(part) - sf.volume(twin))
+both = part + sf.convert(twin, kernel=part.kernel)  # shapes must share a kernel
+```
+
 A [benchmark](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
 of 37 small cases checks the kernels against answers known in closed form.
 All three pass every case; the results also list accuracy and build times.
