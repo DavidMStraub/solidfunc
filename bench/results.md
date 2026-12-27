@@ -1,6 +1,6 @@
 # Benchmark results
 
-solidfunc 5eff984, Python 3.14.7, x86_64.
+solidfunc 3331418 (uncommitted changes), Python 3.14.7, x86_64.
 
 **Passed:** solidcore 37/37, springrep 37/37, occt 37/37. A case passes when its volume, area and centroid are all within 1e-06 (relative) of the closed-form answer, or when it is refused as it should be.
 
@@ -55,40 +55,40 @@ Median of the timed builds, in milliseconds, on this machine.
 | Case | solidcore | springrep | occt |
 | --- | ---: | ---: | ---: |
 | box | <1 | <1 | <1 |
-| cylinder | 2.3 | <1 | <1 |
-| sphere | 4.8 | <1 | <1 |
-| cone | 2.5 | <1 | <1 |
-| frustum | 3.2 | <1 | <1 |
-| torus | 5.9 | <1 | <1 |
-| extrude_triangle | 2.9 | <1 | <1 |
-| extrude_plate_with_hole | 12 | <1 | <1 |
-| revolve_tube | 4.5 | <1 | <1 |
-| revolve_quarter_tube | 1.9 | <1 | <1 |
-| revolve_circle_to_torus | 9.8 | <1 | <1 |
-| sweep_straight | 5.7 | <1 | <1 |
-| sweep_mitred_corner | 5.4 | 1.5 | 1.7 |
+| cylinder | <1 | <1 | <1 |
+| sphere | <1 | <1 | <1 |
+| cone | 2.2 | <1 | <1 |
+| frustum | 3.0 | <1 | <1 |
+| torus | 1.3 | <1 | <1 |
+| extrude_triangle | 2.4 | <1 | <1 |
+| extrude_plate_with_hole | 11 | <1 | <1 |
+| revolve_tube | 4.1 | <1 | <1 |
+| revolve_quarter_tube | 1.8 | <1 | <1 |
+| revolve_circle_to_torus | 8.7 | <1 | <1 |
+| sweep_straight | 3.7 | <1 | <1 |
+| sweep_mitred_corner | 5.3 | 1.7 | 1.7 |
 | loft_pyramid_frustum | <1 | <1 | <1 |
-| difference_drilled_cube | 5.6 | <1 | 1.8 |
-| difference_cross_drilled_cube | 48 | 6.7 | 27 |
-| union_overlapping_boxes | 3.4 | <1 | 2.9 |
-| intersection_hemisphere | 6.3 | <1 | 1.2 |
-| transform_invariance | 1.7 | <1 | <1 |
-| difference_empty | 2.0 | <1 | 1.1 |
-| fillet_vertical_edges | 3.5 | <1 | 2.3 |
-| fillet_all_edges | 23 | 1.6 | 4.8 |
-| chamfer_top_edges | 9.2 | <1 | 1.8 |
-| shell_open_top | 6.8 | <1 | 3.6 |
-| shell_closed_void | 23 | <1 | 4.0 |
-| fillet_cylinder_rim | 15 | <1 | <1 |
-| chamfer_cylinder_rim | 71 | <1 | <1 |
-| fillet_hole_rim | 30 | <1 | 1.4 |
-| napkin_ring | 10 | <1 | 1.2 |
-| coplanar_cut | 3.8 | <1 | 1.7 |
-| union_stacked_cubes | 2.8 | <1 | 1.8 |
-| tangent_bite | 5.8 | <1 | 1.6 |
-| union_100_studs | 104 | 9.3 | 27 |
-| step_round_trip | 12 | 1.3 | 8.3 |
-| **total** | **450** | **25** | **98** |
+| difference_drilled_cube | 3.0 | <1 | 1.7 |
+| difference_cross_drilled_cube | 40 | 5.0 | 26 |
+| union_overlapping_boxes | 3.6 | <1 | 2.9 |
+| intersection_hemisphere | 2.8 | <1 | 1.1 |
+| transform_invariance | 1.3 | <1 | <1 |
+| difference_empty | 1.6 | <1 | 1.0 |
+| fillet_vertical_edges | 3.2 | <1 | 2.2 |
+| fillet_all_edges | 14 | 1.5 | 4.7 |
+| chamfer_top_edges | 8.0 | <1 | 2.1 |
+| shell_open_top | 6.1 | <1 | 4.0 |
+| shell_closed_void | 18 | <1 | 4.0 |
+| fillet_cylinder_rim | 13 | <1 | <1 |
+| chamfer_cylinder_rim | 66 | <1 | <1 |
+| fillet_hole_rim | 30 | <1 | 1.5 |
+| napkin_ring | 4.7 | <1 | 1.2 |
+| coplanar_cut | 3.9 | <1 | 1.7 |
+| union_stacked_cubes | 2.4 | <1 | 1.8 |
+| tangent_bite | 3.6 | <1 | 1.6 |
+| union_100_studs | 92 | 9.5 | 26 |
+| step_round_trip | 12 | 1.3 | 8.8 |
+| **total** | **376** | **25** | **98** |
 
 ## Face counts
 

@@ -9,7 +9,7 @@
    "centroid_error": 1.415435009892e-17,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.5915019428357482,
+   "time_ms": 0.38016901817172766,
    "message": ""
   },
   {
@@ -21,7 +21,7 @@
    "centroid_error": 8.84379646484806e-18,
    "faces": 3,
    "faces_expected": 3,
-   "time_ms": 2.3340469924733043,
+   "time_ms": 0.5260700127109885,
    "message": ""
   },
   {
@@ -33,7 +33,7 @@
    "centroid_error": 1.9282804782518724e-17,
    "faces": 1,
    "faces_expected": 1,
-   "time_ms": 4.798586014658213,
+   "time_ms": 0.9547870140522718,
    "message": ""
   },
   {
@@ -41,23 +41,23 @@
    "group": "primitive",
    "status": "pass",
    "volume_error": 3.618764437576268e-16,
-   "area_error": 0.0,
-   "centroid_error": 7.087915416186743e-17,
+   "area_error": 1.4124488316501713e-16,
+   "centroid_error": 5.554245175847177e-17,
    "faces": 2,
    "faces_expected": 2,
-   "time_ms": 2.5102660292759538,
+   "time_ms": 2.200262970291078,
    "message": ""
   },
   {
    "case": "frustum",
    "group": "primitive",
    "status": "pass",
-   "volume_error": 4.639441586636241e-16,
+   "volume_error": 3.479581189977181e-16,
    "area_error": 1.1910502222663883e-16,
-   "centroid_error": 4.903914113843677e-17,
+   "centroid_error": 3.698039881465546e-17,
    "faces": 3,
    "faces_expected": 3,
-   "time_ms": 3.1529469415545464,
+   "time_ms": 2.96753307338804,
    "message": ""
   },
   {
@@ -69,7 +69,7 @@
    "centroid_error": 1.820923846113984e-17,
    "faces": 1,
    "faces_expected": 1,
-   "time_ms": 5.905906902626157,
+   "time_ms": 1.3344279723241925,
    "message": ""
   },
   {
@@ -81,7 +81,7 @@
    "centroid_error": 5.958081967793454e-17,
    "faces": 5,
    "faces_expected": 5,
-   "time_ms": 2.8802939923480153,
+   "time_ms": 2.3998849792405963,
    "message": ""
   },
   {
@@ -93,7 +93,7 @@
    "centroid_error": 3.797488555628139e-17,
    "faces": 8,
    "faces_expected": 7,
-   "time_ms": 12.258660979568958,
+   "time_ms": 10.63060900196433,
    "message": ""
   },
   {
@@ -102,22 +102,22 @@
    "status": "pass",
    "volume_error": 1.1308638867425837e-16,
    "area_error": 0.0,
-   "centroid_error": 1.9350446335540073e-17,
+   "centroid_error": 2.8341233268401263e-17,
    "faces": 4,
    "faces_expected": 4,
-   "time_ms": 4.52993402723223,
+   "time_ms": 4.148207022808492,
    "message": ""
   },
   {
    "case": "revolve_quarter_tube",
    "group": "sketch",
    "status": "pass",
-   "volume_error": 4.523455546970335e-16,
+   "volume_error": 3.3925916602277514e-16,
    "area_error": 2.9792702979362495e-16,
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 1.8535879207774997,
+   "time_ms": 1.789537025615573,
    "message": ""
   },
   {
@@ -129,7 +129,7 @@
    "centroid_error": 1.1457170041286556e-17,
    "faces": 1,
    "faces_expected": null,
-   "time_ms": 9.768632939085364,
+   "time_ms": 8.684836095198989,
    "message": ""
   },
   {
@@ -141,7 +141,7 @@
    "centroid_error": 6.6097374939241815e-18,
    "faces": 3,
    "faces_expected": null,
-   "time_ms": 5.71520603261888,
+   "time_ms": 3.7108530523255467,
    "message": ""
   },
   {
@@ -153,7 +153,7 @@
    "centroid_error": null,
    "faces": 10,
    "faces_expected": null,
-   "time_ms": 5.438118940219283,
+   "time_ms": 5.308185005560517,
    "message": ""
   },
   {
@@ -165,7 +165,7 @@
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.8721499470993876,
+   "time_ms": 0.7446500239893794,
    "message": ""
   },
   {
@@ -177,7 +177,7 @@
    "centroid_error": 4.914180019365727e-18,
    "faces": 7,
    "faces_expected": 7,
-   "time_ms": 5.614383961074054,
+   "time_ms": 2.9952189652249217,
    "message": ""
   },
   {
@@ -186,10 +186,10 @@
    "status": "pass",
    "volume_error": 1.2396800943096915e-16,
    "area_error": null,
-   "centroid_error": 7.045187152391936e-18,
+   "centroid_error": 6.779659025822426e-18,
    "faces": 12,
    "faces_expected": null,
-   "time_ms": 48.117134952917695,
+   "time_ms": 39.50087004341185,
    "message": ""
   },
   {
@@ -201,7 +201,7 @@
    "centroid_error": 4.308298163315047e-18,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 3.407218959182501,
+   "time_ms": 3.592332941479981,
    "message": ""
   },
   {
@@ -213,7 +213,7 @@
    "centroid_error": 2.6994966442483736e-17,
    "faces": 2,
    "faces_expected": 2,
-   "time_ms": 6.323902052827179,
+   "time_ms": 2.764281933195889,
    "message": ""
   },
   {
@@ -225,7 +225,7 @@
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 1.6711479984223843,
+   "time_ms": 1.3186129508540034,
    "message": ""
   },
   {
@@ -237,7 +237,7 @@
    "centroid_error": null,
    "faces": null,
    "faces_expected": null,
-   "time_ms": 2.0226160995662212,
+   "time_ms": 1.6012269770726562,
    "message": ""
   },
   {
@@ -249,7 +249,7 @@
    "centroid_error": 2.884904924354599e-18,
    "faces": 10,
    "faces_expected": 10,
-   "time_ms": 3.515270072966814,
+   "time_ms": 3.1882389448583126,
    "message": ""
   },
   {
@@ -261,7 +261,7 @@
    "centroid_error": 3.440926490225833e-19,
    "faces": 26,
    "faces_expected": 26,
-   "time_ms": 22.800898062996566,
+   "time_ms": 14.439607970416546,
    "message": ""
   },
   {
@@ -273,7 +273,7 @@
    "centroid_error": null,
    "faces": 10,
    "faces_expected": 10,
-   "time_ms": 9.207217954099178,
+   "time_ms": 7.991782971657813,
    "message": ""
   },
   {
@@ -285,7 +285,7 @@
    "centroid_error": null,
    "faces": 11,
    "faces_expected": 11,
-   "time_ms": 6.806448916904628,
+   "time_ms": 6.0834899777546525,
    "message": ""
   },
   {
@@ -297,7 +297,7 @@
    "centroid_error": 2.6580913797104925e-18,
    "faces": 12,
    "faces_expected": 12,
-   "time_ms": 23.22657301556319,
+   "time_ms": 18.465102999471128,
    "message": ""
   },
   {
@@ -309,7 +309,7 @@
    "centroid_error": null,
    "faces": 4,
    "faces_expected": 4,
-   "time_ms": 15.043627005070448,
+   "time_ms": 12.95936992391944,
    "message": ""
   },
   {
@@ -321,7 +321,7 @@
    "centroid_error": null,
    "faces": 4,
    "faces_expected": 4,
-   "time_ms": 70.9281440358609,
+   "time_ms": 65.828888094984,
    "message": ""
   },
   {
@@ -333,7 +333,7 @@
    "centroid_error": null,
    "faces": 10,
    "faces_expected": 8,
-   "time_ms": 30.346867977641523,
+   "time_ms": 30.426123994402587,
    "message": ""
   },
   {
@@ -345,7 +345,7 @@
    "centroid_error": 1.556317544418287e-17,
    "faces": 2,
    "faces_expected": 2,
-   "time_ms": 10.048641008324921,
+   "time_ms": 4.657739074900746,
    "message": ""
   },
   {
@@ -357,7 +357,7 @@
    "centroid_error": 1.1842378929335004e-17,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 3.7510539405047894,
+   "time_ms": 3.9352840976789594,
    "message": ""
   },
   {
@@ -369,7 +369,7 @@
    "centroid_error": 5.1279004970228374e-18,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 2.8405659832060337,
+   "time_ms": 2.403278020210564,
    "message": ""
   },
   {
@@ -377,11 +377,11 @@
    "group": "harder",
    "status": "pass",
    "volume_error": 1.8720017423918523e-16,
-   "area_error": 1.965065057075587e-16,
+   "area_error": 0.0,
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 5.754809943027794,
+   "time_ms": 3.644188051111996,
    "message": ""
   },
   {
@@ -393,7 +393,7 @@
    "centroid_error": null,
    "faces": 206,
    "faces_expected": 206,
-   "time_ms": 104.24443194642663,
+   "time_ms": 92.48469409067184,
    "message": ""
   },
   {
@@ -405,7 +405,7 @@
    "centroid_error": 3.1406656446931435e-18,
    "faces": 10,
    "faces_expected": 10,
-   "time_ms": 12.07961596082896,
+   "time_ms": 12.006275006569922,
    "message": ""
   },
   {
@@ -418,7 +418,7 @@
    "faces": null,
    "faces_expected": null,
    "time_ms": null,
-   "message": "KernelError: fillet: a radius of 6 is too large; the largest radius that fits is 4.999"
+   "message": "KernelError: fillet: a radius of 6 is too large; the largest radius that fits is 5"
   },
   {
    "case": "refuse_shell_too_thick",
@@ -455,7 +455,7 @@
    "centroid_error": 0.0,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.04032196011394262,
+   "time_ms": 0.05334196612238884,
    "message": ""
   },
   {
@@ -467,7 +467,7 @@
    "centroid_error": 1.6849694818755172e-16,
    "faces": 3,
    "faces_expected": 3,
-   "time_ms": 0.022950000129640102,
+   "time_ms": 0.036983052268624306,
    "message": ""
   },
   {
@@ -479,7 +479,7 @@
    "centroid_error": 8.046122153462965e-17,
    "faces": 1,
    "faces_expected": 1,
-   "time_ms": 0.011333031579852104,
+   "time_ms": 0.028249924071133137,
    "message": ""
   },
   {
@@ -491,7 +491,7 @@
    "centroid_error": 9.986900893807904e-17,
    "faces": 2,
    "faces_expected": 2,
-   "time_ms": 0.015642959624528885,
+   "time_ms": 0.031018978916108608,
    "message": ""
   },
   {
@@ -503,7 +503,7 @@
    "centroid_error": 7.169798994221443e-17,
    "faces": 3,
    "faces_expected": 3,
-   "time_ms": 0.018527032807469368,
+   "time_ms": 0.03265310078859329,
    "message": ""
   },
   {
@@ -515,7 +515,7 @@
    "centroid_error": 1.6302628865454967e-16,
    "faces": 1,
    "faces_expected": 1,
-   "time_ms": 0.01607195008546114,
+   "time_ms": 0.028818962164223194,
    "message": ""
   },
   {
@@ -527,7 +527,7 @@
    "centroid_error": 3.972054645195637e-17,
    "faces": 5,
    "faces_expected": 5,
-   "time_ms": 0.03925594501197338,
+   "time_ms": 0.07568101864308119,
    "message": ""
   },
   {
@@ -539,7 +539,7 @@
    "centroid_error": 7.79278653672953e-34,
    "faces": 7,
    "faces_expected": 7,
-   "time_ms": 0.08398899808526039,
+   "time_ms": 0.13050204142928123,
    "message": ""
   },
   {
@@ -551,7 +551,7 @@
    "centroid_error": 2.1296865763606343e-16,
    "faces": 4,
    "faces_expected": 4,
-   "time_ms": 0.053405994549393654,
+   "time_ms": 0.0867149792611599,
    "message": ""
   },
   {
@@ -563,7 +563,7 @@
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.06005307659506798,
+   "time_ms": 0.11079094838351011,
    "message": ""
   },
   {
@@ -575,7 +575,7 @@
    "centroid_error": 1.6139047770890793e-16,
    "faces": 1,
    "faces_expected": null,
-   "time_ms": 0.021005980670452118,
+   "time_ms": 0.044823973439633846,
    "message": ""
   },
   {
@@ -587,7 +587,7 @@
    "centroid_error": 2.7288348679267286e-17,
    "faces": 3,
    "faces_expected": null,
-   "time_ms": 0.03164901863783598,
+   "time_ms": 0.07475900929421186,
    "message": ""
   },
   {
@@ -599,7 +599,7 @@
    "centroid_error": null,
    "faces": 8,
    "faces_expected": null,
-   "time_ms": 1.5301851090043783,
+   "time_ms": 1.7057789955288172,
    "message": ""
   },
   {
@@ -611,7 +611,7 @@
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.08453009650111198,
+   "time_ms": 0.12735906057059765,
    "message": ""
   },
   {
@@ -623,7 +623,7 @@
    "centroid_error": 2.1225492205402754e-17,
    "faces": 7,
    "faces_expected": 7,
-   "time_ms": 0.32128707971423864,
+   "time_ms": 0.35674008540809155,
    "message": ""
   },
   {
@@ -635,7 +635,7 @@
    "centroid_error": 4.749287819327482e-18,
    "faces": 12,
    "faces_expected": null,
-   "time_ms": 6.715654977597296,
+   "time_ms": 4.9911580281332135,
    "message": ""
   },
   {
@@ -647,7 +647,7 @@
    "centroid_error": 3.676414432695507e-18,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.7631870685145259,
+   "time_ms": 0.7711899233981967,
    "message": ""
   },
   {
@@ -659,7 +659,7 @@
    "centroid_error": 1.0957538853864356e-16,
    "faces": 2,
    "faces_expected": 2,
-   "time_ms": 0.20584207959473133,
+   "time_ms": 0.2568640047684312,
    "message": ""
   },
   {
@@ -671,7 +671,7 @@
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.044313957914710045,
+   "time_ms": 0.06764300633221865,
    "message": ""
   },
   {
@@ -683,7 +683,7 @@
    "centroid_error": null,
    "faces": null,
    "faces_expected": null,
-   "time_ms": 0.1435339218005538,
+   "time_ms": 0.19257201347500086,
    "message": ""
   },
   {
@@ -695,7 +695,7 @@
    "centroid_error": 6.126823012149154e-18,
    "faces": 10,
    "faces_expected": 10,
-   "time_ms": 0.2812589518725872,
+   "time_ms": 0.3271490568295121,
    "message": ""
   },
   {
@@ -707,7 +707,7 @@
    "centroid_error": 8.475400948550947e-19,
    "faces": 26,
    "faces_expected": 26,
-   "time_ms": 1.5876030083745718,
+   "time_ms": 1.5477000270038843,
    "message": ""
   },
   {
@@ -719,7 +719,7 @@
    "centroid_error": null,
    "faces": 10,
    "faces_expected": 10,
-   "time_ms": 0.24840596597641706,
+   "time_ms": 0.29600795824080706,
    "message": ""
   },
   {
@@ -731,7 +731,7 @@
    "centroid_error": null,
    "faces": 11,
    "faces_expected": 11,
-   "time_ms": 0.14587398618459702,
+   "time_ms": 0.21126109641045332,
    "message": ""
   },
   {
@@ -743,7 +743,7 @@
    "centroid_error": 0.0,
    "faces": 12,
    "faces_expected": 12,
-   "time_ms": 0.17721601761877537,
+   "time_ms": 0.20823103841394186,
    "message": ""
   },
   {
@@ -755,7 +755,7 @@
    "centroid_error": null,
    "faces": 4,
    "faces_expected": 4,
-   "time_ms": 0.16999500803649426,
+   "time_ms": 0.23393100127577782,
    "message": ""
   },
   {
@@ -767,7 +767,7 @@
    "centroid_error": null,
    "faces": 4,
    "faces_expected": 4,
-   "time_ms": 0.11460110545158386,
+   "time_ms": 0.1818040618672967,
    "message": ""
   },
   {
@@ -779,7 +779,7 @@
    "centroid_error": null,
    "faces": 8,
    "faces_expected": 8,
-   "time_ms": 0.1867559039965272,
+   "time_ms": 0.24005898740142584,
    "message": ""
   },
   {
@@ -791,7 +791,7 @@
    "centroid_error": 7.180705678500128e-17,
    "faces": 2,
    "faces_expected": 2,
-   "time_ms": 0.30895310919731855,
+   "time_ms": 0.3163410583510995,
    "message": ""
   },
   {
@@ -803,7 +803,7 @@
    "centroid_error": 1.3526031443367188e-18,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.6184279918670654,
+   "time_ms": 0.6710489979013801,
    "message": ""
   },
   {
@@ -815,7 +815,7 @@
    "centroid_error": 1.6781343542213407e-18,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.4662059945985675,
+   "time_ms": 0.5246440414339304,
    "message": ""
   },
   {
@@ -827,7 +827,7 @@
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.3382390132173896,
+   "time_ms": 0.3816620446741581,
    "message": ""
   },
   {
@@ -839,7 +839,7 @@
    "centroid_error": null,
    "faces": 206,
    "faces_expected": 206,
-   "time_ms": 9.310594061389565,
+   "time_ms": 9.47264302521944,
    "message": ""
   },
   {
@@ -851,7 +851,7 @@
    "centroid_error": 1.6992749635381926e-18,
    "faces": 10,
    "faces_expected": 10,
-   "time_ms": 1.321836025454104,
+   "time_ms": 1.313587068580091,
    "message": ""
   },
   {
@@ -897,11 +897,11 @@
    "group": "primitive",
    "status": "pass",
    "volume_error": 1.5158245029548803e-16,
-   "area_error": 0.0,
+   "area_error": 2.0670334131202914e-16,
    "centroid_error": 4.749411975468086e-17,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.030238996259868145,
+   "time_ms": 0.027736998163163662,
    "message": ""
   },
   {
@@ -909,11 +909,11 @@
    "group": "primitive",
    "status": "pass",
    "volume_error": 2.895011550061014e-16,
-   "area_error": 2.4125096250508455e-16,
+   "area_error": 3.618764437576268e-16,
    "centroid_error": 6.952587321750799e-17,
    "faces": 3,
    "faces_expected": 3,
-   "time_ms": 0.010377028957009315,
+   "time_ms": 0.014563906006515026,
    "message": ""
   },
   {
@@ -925,7 +925,7 @@
    "centroid_error": 5.731870188347174e-17,
    "faces": 1,
    "faces_expected": 1,
-   "time_ms": 0.0070390524342656136,
+   "time_ms": 0.008209026418626308,
    "message": ""
   },
   {
@@ -937,7 +937,7 @@
    "centroid_error": 6.418351207405105e-17,
    "faces": 2,
    "faces_expected": 2,
-   "time_ms": 0.009538955055177212,
+   "time_ms": 0.008312053978443146,
    "message": ""
   },
   {
@@ -949,7 +949,7 @@
    "centroid_error": 2.5473236680127774e-17,
    "faces": 3,
    "faces_expected": 3,
-   "time_ms": 0.00964500941336155,
+   "time_ms": 0.009911018423736095,
    "message": ""
   },
   {
@@ -961,7 +961,7 @@
    "centroid_error": 2.0952947699883637e-16,
    "faces": 1,
    "faces_expected": 1,
-   "time_ms": 0.006727059371769428,
+   "time_ms": 0.006702030077576637,
    "message": ""
   },
   {
@@ -973,7 +973,7 @@
    "centroid_error": 8.881784197001253e-17,
    "faces": 5,
    "faces_expected": 5,
-   "time_ms": 0.07196201477199793,
+   "time_ms": 0.11367700062692165,
    "message": ""
   },
   {
@@ -985,7 +985,7 @@
    "centroid_error": 1.0205198957175694e-17,
    "faces": 7,
    "faces_expected": 7,
-   "time_ms": 0.24931703228503466,
+   "time_ms": 0.35198498517274857,
    "message": ""
   },
   {
@@ -997,7 +997,7 @@
    "centroid_error": 4.276725287688542e-17,
    "faces": 4,
    "faces_expected": 4,
-   "time_ms": 0.1226270105689764,
+   "time_ms": 0.16506004612892866,
    "message": ""
   },
   {
@@ -1009,7 +1009,7 @@
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.16933493316173553,
+   "time_ms": 0.1932940213009715,
    "message": ""
   },
   {
@@ -1021,7 +1021,7 @@
    "centroid_error": 2.1256521628234418e-16,
    "faces": 1,
    "faces_expected": null,
-   "time_ms": 0.1040120841935277,
+   "time_ms": 0.160365947522223,
    "message": ""
   },
   {
@@ -1033,7 +1033,7 @@
    "centroid_error": 1.3668931781458541e-17,
    "faces": 3,
    "faces_expected": null,
-   "time_ms": 0.31426502391695976,
+   "time_ms": 0.4205909790471196,
    "message": ""
   },
   {
@@ -1045,19 +1045,19 @@
    "centroid_error": null,
    "faces": 10,
    "faces_expected": null,
-   "time_ms": 1.698247971944511,
+   "time_ms": 1.6582970274612308,
    "message": ""
   },
   {
    "case": "loft_pyramid_frustum",
    "group": "sketch",
    "status": "pass",
-   "volume_error": 0.0,
+   "volume_error": 2.5376526277146434e-16,
    "area_error": 0.0,
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.7232989883050323,
+   "time_ms": 0.863031018525362,
    "message": ""
   },
   {
@@ -1069,7 +1069,7 @@
    "centroid_error": 2.020026271784139e-17,
    "faces": 7,
    "faces_expected": 7,
-   "time_ms": 1.796939061023295,
+   "time_ms": 1.6725989989936352,
    "message": ""
   },
   {
@@ -1081,7 +1081,7 @@
    "centroid_error": 9.191530709993694e-15,
    "faces": 12,
    "faces_expected": null,
-   "time_ms": 27.032661018893123,
+   "time_ms": 26.4702559215948,
    "message": ""
   },
   {
@@ -1093,7 +1093,7 @@
    "centroid_error": 4.308298163315047e-17,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 2.9493049951270223,
+   "time_ms": 2.860581036657095,
    "message": ""
   },
   {
@@ -1105,7 +1105,7 @@
    "centroid_error": 7.659168585532449e-17,
    "faces": 2,
    "faces_expected": 2,
-   "time_ms": 1.186236971989274,
+   "time_ms": 1.0520489886403084,
    "message": ""
   },
   {
@@ -1117,7 +1117,7 @@
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 0.1535910414531827,
+   "time_ms": 0.15648198314011097,
    "message": ""
   },
   {
@@ -1129,7 +1129,7 @@
    "centroid_error": null,
    "faces": null,
    "faces_expected": null,
-   "time_ms": 1.0583610273897648,
+   "time_ms": 1.0440070182085037,
    "message": ""
   },
   {
@@ -1137,11 +1137,11 @@
    "group": "finishing",
    "status": "pass",
    "volume_error": 7.77012871239766e-15,
-   "area_error": 0.0,
+   "area_error": 2.0344946403331326e-16,
    "centroid_error": 3.402281636776658e-18,
    "faces": 10,
    "faces_expected": 10,
-   "time_ms": 2.2710079792886972,
+   "time_ms": 2.1599209867417812,
    "message": ""
   },
   {
@@ -1149,11 +1149,11 @@
    "group": "finishing",
    "status": "pass",
    "volume_error": 1.3168084937197313e-14,
-   "area_error": 4.153984669246746e-16,
+   "area_error": 2.076992334623373e-16,
    "centroid_error": 1.4618171166581643e-14,
    "faces": 26,
    "faces_expected": 26,
-   "time_ms": 4.782477975822985,
+   "time_ms": 4.748258972540498,
    "message": ""
   },
   {
@@ -1165,7 +1165,7 @@
    "centroid_error": null,
    "faces": 10,
    "faces_expected": 10,
-   "time_ms": 1.8223769729956985,
+   "time_ms": 2.1076489938423038,
    "message": ""
   },
   {
@@ -1177,7 +1177,7 @@
    "centroid_error": null,
    "faces": 11,
    "faces_expected": 11,
-   "time_ms": 3.624450066126883,
+   "time_ms": 3.964219009503722,
    "message": ""
   },
   {
@@ -1189,7 +1189,7 @@
    "centroid_error": 5.31816565593147e-17,
    "faces": 12,
    "faces_expected": 12,
-   "time_ms": 4.048204980790615,
+   "time_ms": 4.026871989481151,
    "message": ""
   },
   {
@@ -1197,11 +1197,11 @@
    "group": "harder",
    "status": "pass",
    "volume_error": 0.0,
-   "area_error": 4.971978654552373e-16,
+   "area_error": 3.7289839909142797e-16,
    "centroid_error": null,
    "faces": 4,
    "faces_expected": 4,
-   "time_ms": 0.4382519982755184,
+   "time_ms": 0.4545000847429037,
    "message": ""
   },
   {
@@ -1209,11 +1209,11 @@
    "group": "harder",
    "status": "pass",
    "volume_error": 1.4750398522729353e-16,
-   "area_error": 2.5177880440179237e-16,
+   "area_error": 3.776682066026886e-16,
    "centroid_error": null,
    "faces": 4,
    "faces_expected": 4,
-   "time_ms": 0.4120370140299201,
+   "time_ms": 0.4202260170131922,
    "message": ""
   },
   {
@@ -1225,7 +1225,7 @@
    "centroid_error": null,
    "faces": 8,
    "faces_expected": 8,
-   "time_ms": 1.383678987622261,
+   "time_ms": 1.4968049945309758,
    "message": ""
   },
   {
@@ -1237,7 +1237,7 @@
    "centroid_error": 2.7922303908456885e-16,
    "faces": 2,
    "faces_expected": 2,
-   "time_ms": 1.1839859653264284,
+   "time_ms": 1.247484004124999,
    "message": ""
   },
   {
@@ -1249,7 +1249,7 @@
    "centroid_error": 2.368475785867001e-18,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 1.65163807105273,
+   "time_ms": 1.674824976362288,
    "message": ""
   },
   {
@@ -1261,7 +1261,7 @@
    "centroid_error": 5.164975795709767e-18,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 1.8017030088230968,
+   "time_ms": 1.8190349219366908,
    "message": ""
   },
   {
@@ -1269,11 +1269,11 @@
    "group": "harder",
    "status": "pass",
    "volume_error": 3.77957151788915e-13,
-   "area_error": 1.965065057075587e-16,
+   "area_error": 0.0,
    "centroid_error": null,
    "faces": 6,
    "faces_expected": 6,
-   "time_ms": 1.5934340190142393,
+   "time_ms": 1.61675491835922,
    "message": ""
   },
   {
@@ -1281,11 +1281,11 @@
    "group": "harder",
    "status": "pass",
    "volume_error": 2.795842314471735e-15,
-   "area_error": 5.696988481594548e-15,
+   "area_error": 3.387398556623785e-15,
    "centroid_error": null,
    "faces": 206,
    "faces_expected": 206,
-   "time_ms": 26.54374693520367,
+   "time_ms": 26.07702207751572,
    "message": ""
   },
   {
@@ -1297,7 +1297,7 @@
    "centroid_error": 6.798966477078673e-18,
    "faces": 10,
    "faces_expected": 10,
-   "time_ms": 8.315018960274756,
+   "time_ms": 8.797920076176524,
    "message": ""
   },
   {
