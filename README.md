@@ -9,7 +9,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/solidfunc?cacheSeconds=3600)](https://pypi.org/project/solidfunc/)
 [![CI](https://github.com/DavidMStraub/solidfunc/actions/workflows/ci.yml/badge.svg)](https://github.com/DavidMStraub/solidfunc/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/DavidMStraub/solidfunc/blob/main/LICENSE)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24395927.svg)](https://doi.org/10.5281/zenodo.24395927)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24395927-blue)](https://doi.org/10.5281/zenodo.24395927)
 
 solidfunc is a Python library for designing solid parts in code. You draw flat
 profiles and turn them into solids, or start from boxes and cylinders. Then you
@@ -61,6 +61,21 @@ typed face and edge data. See the
 [API reference](https://github.com/DavidMStraub/solidfunc/blob/main/API.md)
 for signatures and conventions.
 
+## Gallery
+
+Parts from the chapters of
+[CAD as Code](https://github.com/DavidMStraub/cad-as-code-book), rebuilt in
+solidfunc, plus a gasket drawn from flat profiles and an assembly.
+
+| | |
+|---|---|
+| ![Clutch brick](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/clutch-brick.png) | ![Battery tray](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/battery-tray.png) |
+| [**Clutch brick**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/clutch_brick.py): studs placed on the top face with `place()` | [**Battery tray**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/battery_tray.py): cell pockets, mirrored holes, and a lead-in round selected by radius |
+| ![Swept elbow](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/swept-elbow.png) | ![Round-to-rectangle duct](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/duct.png) |
+| [**Swept elbow**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/swept_elbow.py): a hollow section swept along a cornered path | [**Duct**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/duct.py): a loft from a circle to a rectangle |
+| ![Gasket](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/gasket.png) | ![Bolted lid](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/bolted-lid.png) |
+| [**Gasket**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/gasket.py): flat profiles united, cut, and offset into a window and a sealing bead | [**Bolted lid**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/bolted_lid.py): an assembly of a case, a see-through lid, and four screws |
+
 ## Viewing parts
 
 In Jupyter, VS Code, and other notebooks, a part at the end of a cell shows
@@ -97,8 +112,6 @@ view.show(part, screenshot="part.png")
 With `solidfunc.assembly`, you put parts together, check that they fit, and
 export them as one STEP file that keeps their names, colours, and part numbers.
 
-![A case with a see-through lid and four screws](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/bolted-lid.png)
-
 This puts a lid on a hollow case:
 
 ```python
@@ -134,30 +147,16 @@ constraints, so if you change the case, run the script again to move the lid.
 
 To see the assembly in a notebook, put `assembly.preview(box)` at the end of a
 cell. The [viewers above](https://github.com/DavidMStraub/solidfunc#viewing-parts)
-take it too, with `show(box)`. The picture is from
-[`examples/bolted_lid.py`](https://github.com/DavidMStraub/solidfunc/blob/main/examples/bolted_lid.py),
-which also finds screw holes that are too tight.
+take it too, with `show(box)`.
+
+The bolted lid in the gallery is a larger example. Its script also finds screw
+holes that are too tight.
 
 The nodes and STEP files come from
 [cad-assembly](https://github.com/DavidMStraub/cad-assembly), which is installed
 with solidfunc. It is independent of the CAD library: it works with parts from any
 library that can export STEP, so one assembly can mix them. Its README shows how to
 find, change, and number parts.
-
-## Gallery
-
-Parts from the chapters of
-[CAD as Code](https://github.com/DavidMStraub/cad-as-code-book), rebuilt in
-solidfunc, plus a gasket drawn from flat profiles and an assembly.
-
-| | |
-|---|---|
-| ![Clutch brick](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/clutch-brick.png) | ![Battery tray](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/battery-tray.png) |
-| [**Clutch brick**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/clutch_brick.py): studs placed on the top face with `place()` | [**Battery tray**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/battery_tray.py): cell pockets, mirrored holes, and a lead-in round selected by radius |
-| ![Swept elbow](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/swept-elbow.png) | ![Round-to-rectangle duct](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/duct.png) |
-| [**Swept elbow**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/swept_elbow.py): a hollow section swept along a cornered path | [**Duct**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/duct.py): a loft from a circle to a rectangle |
-| ![Gasket](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/gasket.png) | ![Bolted lid](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/bolted-lid.png) |
-| [**Gasket**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/gasket.py): flat profiles united, cut, and offset into a window and a sealing bead | [**Bolted lid**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/bolted_lid.py): an assembly of a case, a see-through lid, and four screws |
 
 ## Parts from other CAD programs
 
@@ -173,22 +172,6 @@ Python objects can be passed directly if their library supports
 [`__cad_interface__`](https://github.com/DavidMStraub/cad-interface), a proposed
 protocol for exchanging shapes: `sf.import_shape(obj)`. CadQuery and build123d
 don't support it, so use a STEP file for them.
-
-## What works, and what doesn't yet
-
-- **Profiles** from lines, arcs, ellipses, and splines, which you can combine,
-  offset, and, except on SolidCore, round at the corners
-- **Solids** from primitives, extrusions, revolutions, lofts, and sweeps
-- **Changes to solids:** union, difference, and intersection, placing and
-  mirroring, fillets, chamfers, and shells
-- **Selection and measurement:** faces, edges, and vertices, volume, area,
-  centroid, and bounds
-- **Assemblies** and STEP import and export
-
-Not supported yet: joints between parts, colours of single faces, and open
-surfaces that don't enclose a solid.
-
-solidfunc is below 1.0, so a new minor version can change the API.
 
 ## Kernels
 
@@ -230,6 +213,22 @@ A [benchmark](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.
 of 37 small cases with known answers passes on all three. The
 [kernel notes](https://github.com/DavidMStraub/solidfunc/blob/main/docs/kernels.md)
 list the remaining differences and what the comparison has shown so far.
+
+## What works, and what doesn't yet
+
+- **Profiles** from lines, arcs, ellipses, and splines, which you can combine,
+  offset, and, except on SolidCore, round at the corners
+- **Solids** from primitives, extrusions, revolutions, lofts, and sweeps
+- **Changes to solids:** union, difference, and intersection, placing and
+  mirroring, fillets, chamfers, and shells
+- **Selection and measurement:** faces, edges, and vertices, volume, area,
+  centroid, and bounds
+- **Assemblies** and STEP import and export
+
+Not supported yet: joints between parts, colours of single faces, and open
+surfaces that don't enclose a solid.
+
+solidfunc is below 1.0, so a new minor version can change the API.
 
 ## About this project
 
