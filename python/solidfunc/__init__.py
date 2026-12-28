@@ -47,6 +47,8 @@ from ._curves import (
     polyline,
     profile,
     rectangle,
+    regular_polygon,
+    slot,
     spline,
 )
 from ._errors import EmptyResultError, KernelError
@@ -116,10 +118,12 @@ __all__ = [
     "polyline",
     "profile",
     "rectangle",
+    "regular_polygon",
     "revolve",
     "rotate",
     "set_kernel",
     "shell",
+    "slot",
     "sphere",
     "spline",
     "sweep",

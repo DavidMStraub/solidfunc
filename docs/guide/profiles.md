@@ -6,7 +6,7 @@ profile, and then extrude, revolve, sweep, or loft the profile.
 | | What it is | Made with |
 | --- | --- | --- |
 | **Curve** | one line, arc, ellipse, or spline | `line`, `arc`, `arc_through`, `circle`, `ellipse`, `spline`, `bezier` |
-| **Path** | curves joined end to end | `polyline`, `polygon`, `rectangle`, `path` |
+| **Path** | curves joined end to end | `polyline`, `polygon`, `rectangle`, `slot`, `regular_polygon`, `path` |
 | **Profile** | a filled area, with or without holes | `profile` |
 
 `extrude`, `revolve`, and `sweep` need a profile. Curves and paths serve as boundaries, or as
@@ -14,8 +14,20 @@ the route of a sweep.
 
 ## Draw an outline
 
-For straight-sided outlines, use `rectangle` or `polygon`. For anything else, join pieces
-with `path`. Each piece must start where the last one ended:
+Common outlines have their own functions. `rectangle` can round its corners, `slot` takes
+the centres of its two ends, and `regular_polygon` makes hexagons and the like:
+
+```python
+import solidfunc as sf
+
+outline = sf.rectangle(size_x=60, size_y=30, corner_radius=5)
+slot = sf.slot((-20, -5), (-20, 5), width=6)
+nut = sf.regular_polygon(sides=6, inradius=6.5, center=(10, 0))  # 13 mm across flats
+cover = sf.extrude(sf.profile(outline, holes=[slot, nut]), distance=4)
+```
+
+For other straight-sided outlines, use `polygon`. For anything else, join pieces with
+`path`. Each piece must start where the last one ended:
 
 ```python
 import solidfunc as sf
@@ -53,8 +65,8 @@ frame = sf.extrude(outer - sf.offset(outer, distance=-3), distance=10)
 <!-- render: frame -->
 ![A thin-walled frame with one round end](../images/frame.png)
 
-Growing outwards rounds the corners, so offsetting a smaller rectangle is a way to get a
-rounded one on every kernel. Rounding chosen corners with `fillet(profile, corners, ...)`
+Growing outwards rounds the corners. For a rounded rectangle, use `corner_radius`, which
+works on every kernel. Rounding chosen corners with `fillet(profile, corners, ...)`
 does not work on SolidCore, the default kernel. Round the edges of the solid instead.
 
 ## Four ways to make a solid

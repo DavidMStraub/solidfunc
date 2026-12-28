@@ -29,6 +29,10 @@ the ground, or `(x, y, z)` in the world; one call can't mix them, and
 
 ::: solidfunc.rectangle
 
+::: solidfunc.slot
+
+::: solidfunc.regular_polygon
+
 ::: solidfunc.path
 
 ## Profiles

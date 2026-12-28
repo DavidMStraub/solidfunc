@@ -9,7 +9,7 @@ into a flat region, and only regions become solids.
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
-from math import atan2, cos, dist, hypot, isfinite, pi, radians, sin
+from math import atan2, cos, degrees, dist, hypot, isfinite, pi, radians, sin
 from typing import Literal, TypeAlias, final, overload
 
 from . import _splines
@@ -44,6 +44,8 @@ __all__ = [
     "polyline",
     "profile",
     "rectangle",
+    "regular_polygon",
+    "slot",
     "spline",
 ]
 
@@ -938,13 +940,16 @@ def rectangle(
     *,
     size_x: float,
     size_y: float,
+    corner_radius: float | None = None,
     center: Point2D = (0.0, 0.0),
     plane: Plane = _XY,
 ) -> Path:
     """Return the closed outline of a rectangle on ``plane``, world XY by default.
 
     ``size_x`` and ``size_y`` are positive, finite sizes along the plane's X
-    and Y directions, and ``center`` is the (x, y) centre on the plane. The
+    and Y directions, and ``center`` is the (x, y) centre on the plane.
+    ``corner_radius`` rounds all four corners with exact arcs. It is positive
+    and at most half the smaller size, which makes the short sides round. The
     outline runs counterclockwise from the minimum corner. Use
     ``profile(rectangle(...))`` to fill it.
     """
@@ -952,9 +957,129 @@ def rectangle(
     _positive("size_y", size_y)
     x, y = center
     dx, dy = size_x / 2, size_y / 2
-    return polygon(
+    if corner_radius is None:
+        return polygon(
+            [(x - dx, y - dy), (x + dx, y - dy), (x + dx, y + dy), (x - dx, y + dy)],
+            plane=plane,
+        )
+    _positive("corner_radius", corner_radius)
+    if corner_radius > min(dx, dy):
+        raise ValueError("corner_radius must be at most half the smaller size")
+    dx, dy = dx - corner_radius, dy - corner_radius
+    return _round_outline(
         [(x - dx, y - dy), (x + dx, y - dy), (x + dx, y + dy), (x - dx, y + dy)],
-        plane=plane,
+        corner_radius,
+        -180.0,
+        plane,
+    )
+
+
+def slot(start: Point2D, end: Point2D, /, *, width: float, plane: Plane = _XY) -> Path:
+    """Return the closed outline of a straight slot with round ends.
+
+    ``start`` and ``end`` are the distinct (x, y) centres of the end arcs on
+    ``plane``, world XY by default, and ``width`` is the positive, finite
+    width. The whole slot is longer than the distance between the centres by
+    ``width``. The outline runs counterclockwise. Use ``profile(slot(...))``
+    to fill it.
+    """
+    _positive("width", width)
+    a = (float(start[0]), float(start[1]))
+    b = (float(end[0]), float(end[1]))
+    if not all(map(isfinite, (*a, *b))):
+        raise ValueError("slot centres must be finite")
+    if dist(a, b) <= JOIN_TOLERANCE:
+        raise ValueError("slot centres must be distinct")
+    angle = degrees(atan2(b[1] - a[1], b[0] - a[0]))
+    return _round_outline([a, b], width / 2, angle - 270.0, plane)
+
+
+def _round_outline(
+    centers: Sequence[Point2D], radius: float, start_angle_deg: float, plane: Plane
+) -> Path:
+    """Equal arcs about ``centers``, in counterclockwise order, joined by lines."""
+    turn = 360.0 / len(centers)
+    arcs = [
+        arc(
+            center=center,
+            radius=radius,
+            start_angle_deg=start_angle_deg + i * turn,
+            sweep_angle_deg=turn,
+            plane=plane,
+        )
+        for i, center in enumerate(centers)
+    ]
+    curves: list[Curve] = []
+    for i, piece in enumerate(arcs):
+        curves.append(piece)
+        # Where the radius takes up a whole side, the arcs meet without a line.
+        if dist(centers[i], centers[(i + 1) % len(centers)]) > JOIN_TOLERANCE:
+            following = arcs[(i + 1) % len(arcs)]
+            a, b = _arc_point(piece, 1.0), _arc_point(following, 0.0)
+            curves.append(Curve(_Line(a, b), plane))
+    return Path(tuple(curves))
+
+
+def _arc_point(curve: Curve, fraction: float) -> Point2D:
+    form = curve._form
+    assert isinstance(form, _Arc)
+    angle = form.start + fraction * form.sweep
+    x, y = form.center
+    return x + form.radius * cos(angle), y + form.radius * sin(angle)
+
+
+@overload
+def regular_polygon(
+    *,
+    sides: int,
+    circumradius: float,
+    center: Point2D = (0.0, 0.0),
+    rotation_deg: float = 0.0,
+    plane: Plane = _XY,
+) -> Path: ...
+@overload
+def regular_polygon(
+    *,
+    sides: int,
+    inradius: float,
+    center: Point2D = (0.0, 0.0),
+    rotation_deg: float = 0.0,
+    plane: Plane = _XY,
+) -> Path: ...
+def regular_polygon(
+    *,
+    sides: int,
+    circumradius: float | None = None,
+    inradius: float | None = None,
+    center: Point2D = (0.0, 0.0),
+    rotation_deg: float = 0.0,
+    plane: Plane = _XY,
+) -> Path:
+    """Return the closed outline of a polygon with equal sides and angles.
+
+    ``sides`` is at least 3. Give exactly one of ``circumradius``, from the
+    centre to a corner, or ``inradius``, from the centre to the middle of a
+    side; each is positive and finite. For a hexagon, ``inradius`` is half
+    the width across flats. The first corner lies in the X direction of
+    ``plane``, world XY by default, turned counterclockwise by
+    ``rotation_deg`` about ``center``. The outline runs counterclockwise. Use
+    ``profile(regular_polygon(...))`` to fill it.
+    """
+    if sides < 3:
+        raise ValueError("a regular polygon needs at least 3 sides")
+    if circumradius is not None and inradius is None:
+        _positive("circumradius", circumradius)
+        size = circumradius
+    elif inradius is not None and circumradius is None:
+        _positive("inradius", inradius)
+        size = inradius / cos(pi / sides)
+    else:
+        raise TypeError("give exactly one of circumradius or inradius")
+    x, y = center
+    first = radians(rotation_deg)
+    angles = [first + 2 * pi * i / sides for i in range(sides)]
+    return polygon(
+        [(x + size * cos(a), y + size * sin(a)) for a in angles], plane=plane
     )
 
 
