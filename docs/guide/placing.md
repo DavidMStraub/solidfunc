@@ -69,6 +69,21 @@ far_away = sf.translate(stud, x=500)
 assert sf.intersection(body, far_away) is None  # they don't touch
 ```
 
+## Cut along a plane
+
+`split` cuts a solid in two and returns both parts. The first is the one on the side that
+the plane's normal points to:
+
+```python
+middle = sf.Plane(origin=(0, 0, 6))
+upper, lower = sf.split(brick, middle)
+```
+
+If the plane misses the solid, one of the two is `None`. To look inside a part, split it and
+show one half.
+
+## Avoid coinciding faces
+
 Let cutters stick out a little past the material. When two faces coincide exactly,
 rounding errors can leave a thin skin.
 

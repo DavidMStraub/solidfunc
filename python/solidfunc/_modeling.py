@@ -1,14 +1,15 @@
 """Build solids from profiles, and place shapes, curves, and profiles."""
 
 from collections.abc import Iterable
+from itertools import product
 from math import radians
 from typing import overload
 
-from ._api import Point3D
+from ._api import Point3D, bounds, box, difference, intersection
 from ._backend import Kernel, NativeProfile, NativeShape
-from ._curves import Curve, Path, Profile, _dot, _place, _sub
+from ._curves import JOIN_TOLERANCE, Curve, Path, Profile, _dot, _place, _sub
 from ._frame import Plane, _plane_tuple
-from ._kernel import current
+from ._kernel import current, kernel
 from ._shape import Shape, same_kernel
 
 
@@ -165,3 +166,41 @@ def place(
     k = same_kernel("place", (item,))
     frame = onto.origin, onto.x_dir, onto.y_dir, onto.normal
     return Shape(k, k._place(item._native, *frame))
+
+
+def split(shape: Shape, plane: Plane, /) -> tuple[Shape | None, Shape | None]:
+    """Cut a shape in two along a plane, preserving the input.
+
+    Return ``(above, below)``: the material on the side that the plane's normal
+    points to, and the material on the other side. A side without material is
+    ``None``, so a plane that misses the shape or only touches it gives the whole
+    shape and ``None``. Disconnected regions on one side are kept together
+    in one value. The plane is unlimited; its X and Y directions don't matter.
+    """
+    same_kernel("split", (shape,))
+    lower, upper = bounds(shape)
+    corners = [
+        _sub(corner, plane.origin)
+        for corner in product(*zip(lower, upper, strict=True))
+    ]
+    # How far the bounds reach along the plane's X, Y, and normal.
+    (x0, x1), (y0, y1), (z0, z1) = (
+        (min(reach), max(reach))
+        for reach in (
+            [_dot(corner, direction) for corner in corners]
+            for direction in (plane.x_dir, plane.y_dir, plane.normal)
+        )
+    )
+    if z1 <= JOIN_TOLERANCE:
+        return None, shape
+    if z0 >= -JOIN_TOLERANCE:
+        return shape, None
+    # A box on the plane that holds everything above it, with room to spare so that
+    # only its base meets the shape.
+    margin = max(x1 - x0, y1 - y0, z1 - z0)
+    with kernel(shape.kernel):
+        block = box(
+            size_x=x1 - x0 + margin, size_y=y1 - y0 + margin, size_z=z1 + margin
+        )
+    above = place(block, plane.offset(x=(x0 + x1) / 2, y=(y0 + y1) / 2))
+    return intersection(shape, above), difference(shape, above)

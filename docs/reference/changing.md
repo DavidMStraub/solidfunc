@@ -22,3 +22,5 @@ Every function here returns a new object and leaves its inputs unchanged. See th
 ::: solidfunc.difference
 
 ::: solidfunc.intersection
+
+::: solidfunc.split
