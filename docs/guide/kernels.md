@@ -49,6 +49,7 @@ you selected before don't carry over.
 | Round the corners of a profile | no | lines and arcs only | yes |
 | Combine profiles with splines | yes | no | yes |
 | Offset profiles with splines | no | no | yes |
+| Offset that splits an area or removes an edge | yes | no | yes |
 | Revolve a profile with holes | no | yes | yes |
 | Sweep along straight segments and splines in one path | yes | no | yes |
 

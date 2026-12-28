@@ -251,7 +251,8 @@ class Path:
 
         Each curve takes an equal share of the range, and within a curve the
         share follows the curve's own parameter. The parameter is
-        dimensionless.
+        dimensionless. On an ellipse, the kernels agree only at the quarter
+        points.
         """
         return self._spatial(current()).point_at(parameter)
 

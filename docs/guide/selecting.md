@@ -114,6 +114,8 @@ except ValueError as error:
     print(error)
 ```
 
+An edge that is listed twice counts once.
+
 To avoid selecting twice, change edges in the order in which they are easiest to find.
 If a round or bevel does not fit, the kernel raises `KernelError`; try a smaller one.
 

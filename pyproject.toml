@@ -54,7 +54,7 @@ occt = ["nanocct==8.0.2.2; python_version >= '3.12'"]
 
 [project.urls]
 Repository = "https://github.com/DavidMStraub/solidfunc"
-Documentation = "https://github.com/DavidMStraub/solidfunc/blob/main/API.md"
+Documentation = "https://davidstraub.de/solidfunc/"
 Changelog = "https://github.com/DavidMStraub/solidfunc/releases"
 Issues = "https://github.com/DavidMStraub/solidfunc/issues"
 "CAD as Code book" = "https://github.com/DavidMStraub/cad-as-code-book"

@@ -2,7 +2,7 @@
 
 solidfunc runs the same API on SolidCore, springrep, and OCCT. This page lists
 where they differ and what the comparison has shown so far. To install and
-switch kernels, see the [README](https://github.com/DavidMStraub/solidfunc#kernels).
+switch kernels, see [Choosing a kernel](guide/kernels.md).
 
 ## What differs
 
