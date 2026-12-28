@@ -42,6 +42,8 @@ and on Python 3.11 the extra does not install. `SOLIDFUNC_KERNEL` is read once, 
   wall that leaves no valid solid inward is reported with SolidCore's wording.
 - **Messages.** OCCT's console messages during STEP reading and writing are held back;
   failures raise `KernelError` instead.
+- **Disconnected solids.** OCCT writes them to STEP as an assembly of one product each.
+  The backend turns that setting off while it writes, so a shape is always one product.
 - **Exit.** When solidfunc's modules import from the backend, OCCT objects reachable
   from its module globals outlive nanocct at interpreter exit, and nanobind then
   reports thousands of leaked objects. The backend clears its globals at exit.
@@ -57,7 +59,7 @@ Marked `kernel_differs("occt", ...)`, expected to fail on OCCT only:
 | `test_a_fillet_too_large_names_the_largest_that_fits` | OCCT's error does not name the largest radius that fits |
 | `test_step_file_and_input_preservation` | OCCT's STEP writer puts the part name on the product, not on `MANIFOLD_SOLID_BREP` |
 
-The other 269 tests pass, and one that checks a SolidCore refusal is
+The other 284 tests pass, and one that checks a SolidCore refusal is
 skipped. Four of them fail on springrep, which cannot sweep along a path of a
 line and a spline or round a closed ellipse, and works on profile regions of
 lines and arcs only.

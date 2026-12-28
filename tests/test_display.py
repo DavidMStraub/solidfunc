@@ -41,9 +41,12 @@ def test_html_embeds_svg_fallback_and_mesh_for_pinned_vtk_js() -> None:
         r"https://cdn\.jsdelivr\.net/npm/vtk\.js@\d+\.\d+\.\d+/vtk\.js", VTK_JS_URL
     )
     data = json.loads(re.search(r", (\{.*\})\);</script>$", html)[1])  # type: ignore[index]
-    assert len(data["points"]) == len(data["normals"])
-    assert len(data["polys"]) % 4 == 0
-    assert data["lines"]
+    [mesh] = data["meshes"]
+    assert len(mesh["points"]) == len(mesh["normals"])
+    assert len(mesh["polys"]) % 4 == 0
+    assert mesh["lines"]
+    [item] = data["items"]
+    assert item["matrix"] is None
 
 
 def test_include_and_exclude_filter_representations() -> None:

@@ -1,9 +1,9 @@
-"""Inline notebook display for shapes, without Python dependencies.
+"""Inline notebook display, without Python dependencies.
 
-Notebook frontends call ``Shape._repr_mimebundle_``, which returns three
-representations of the same tessellation:
+Notebook frontends call ``_repr_mimebundle_`` of a shape or of an assembly's preview,
+which returns three representations of the same tessellation:
 
-- ``text/plain``: the shape's ``repr``.
+- ``text/plain``: the ``repr``.
 - ``image/svg+xml``: a static isometric view drawn in Python, for frontends
   that don't run scripts (GitHub, nbviewer, untrusted notebooks).
 - ``text/html``: the same SVG as a fallback, replaced by an interactive
@@ -13,19 +13,24 @@ representations of the same tessellation:
 import itertools
 import json
 import math
-from collections.abc import Container, Sequence
+from collections.abc import Callable, Container, Sequence
+from typing import NamedTuple, TypeAlias
 from uuid import uuid4
 
 from ._api import Point3D
+from ._frame import Plane
 from ._mesh import Mesh, tessellate
 from ._shape import Shape
 
-__all__ = ["mimebundle"]
+__all__ = ["DEFAULT_COLOR", "Color", "Drawn", "bundle", "mimebundle", "moved"]
+
+Color: TypeAlias = tuple[float, float, float, float]
+"""sRGB and opacity, from 0 to 1."""
 
 # Pinned: the HTML loads this script into the user's notebook.
 VTK_JS_URL = "https://cdn.jsdelivr.net/npm/vtk.js@38.0.5/vtk.js"
 
-FACE_RGB = (111, 160, 188)  # "#6fa0bc", as in view.show
+DEFAULT_COLOR: Color = (111 / 255, 160 / 255, 188 / 255, 1.0)  # "#6fa0bc"
 EDGE_COLOR = "#263e52"
 BACKGROUND = "#f4f6fa"
 SVG_SIZE = 360.0
@@ -33,8 +38,54 @@ SVG_MARGIN = 12.0
 HTML_HEIGHT_PX = 400
 
 
+_Triangle: TypeAlias = tuple[Point3D, Point3D, Point3D]
+
+
+class Drawn(NamedTuple):
+    """A mesh to draw, in a colour and at a place. Several can share a mesh."""
+
+    mesh: Mesh
+    color: Color = DEFAULT_COLOR
+    plane: Plane | None = None
+    """Where ``place`` would carry the mesh; ``None`` leaves it as it is."""
+
+
+def moved(item: Drawn) -> Mesh:
+    """The item's mesh at its place."""
+    mesh, plane = item.mesh, item.plane
+    if plane is None:
+        return mesh
+    (ox, oy, oz), (a, d, g), (b, e, h) = plane.origin, plane.x_dir, plane.y_dir
+    c, f, i = plane.normal
+
+    def turn(p: Point3D) -> Point3D:
+        x, y, z = p
+        return a * x + b * y + c * z, d * x + e * y + f * z, g * x + h * y + i * z
+
+    def move(p: Point3D) -> Point3D:
+        x, y, z = turn(p)
+        return x + ox, y + oy, z + oz
+
+    return Mesh(
+        tuple(map(move, mesh.vertices)),
+        tuple(map(turn, mesh.normals)),
+        mesh.triangles,
+        tuple(tuple(map(move, line)) for line in mesh.edge_polylines),
+    )
+
+
 def mimebundle(
     shape: Shape,
+    include: Container[str] | None = None,
+    exclude: Container[str] | None = None,
+) -> dict[str, str]:
+    """Return the representations of a shape that a notebook frontend asks for."""
+    return bundle(repr(shape), lambda: [Drawn(tessellate(shape))], include, exclude)
+
+
+def bundle(
+    text: str,
+    draw: Callable[[], Sequence[Drawn]],
     include: Container[str] | None = None,
     exclude: Container[str] | None = None,
 ) -> dict[str, str]:
@@ -45,17 +96,17 @@ def mimebundle(
             exclude is None or mime not in exclude
         )
 
-    bundle: dict[str, str] = {}
+    result: dict[str, str] = {}
     if wanted("text/plain"):
-        bundle["text/plain"] = repr(shape)
+        result["text/plain"] = text
     if wanted("image/svg+xml") or wanted("text/html"):
-        mesh = tessellate(shape)
-        svg = _svg(mesh)
+        items = draw()
+        svg = _svg(items)
         if wanted("image/svg+xml"):
-            bundle["image/svg+xml"] = svg
+            result["image/svg+xml"] = svg
         if wanted("text/html"):
-            bundle["text/html"] = _html(mesh, svg)
-    return bundle
+            result["text/html"] = _html(items, svg)
+    return result
 
 
 # --- Static SVG -------------------------------------------------------------
@@ -94,8 +145,26 @@ _LIGHT = _unit(
 )
 
 
-def _svg(mesh: Mesh) -> str:
+def _merged(items: Sequence[Drawn]) -> tuple[Mesh, list[Color]]:
+    """All items at their places as one mesh, and the colour of each triangle."""
+    vertices: list[Point3D] = []
+    normals: list[Point3D] = []
+    triangles: list[tuple[int, int, int]] = []
+    lines: list[tuple[Point3D, ...]] = []
+    colors: list[Color] = []
+    for item in items:
+        mesh, n = moved(item), len(vertices)
+        vertices.extend(mesh.vertices)
+        normals.extend(mesh.normals)
+        triangles.extend((a + n, b + n, c + n) for a, b, c in mesh.triangles)
+        lines.extend(mesh.edge_polylines)
+        colors.extend([item.color] * len(mesh.triangles))
+    return Mesh(tuple(vertices), tuple(normals), tuple(triangles), tuple(lines)), colors
+
+
+def _svg(items: Sequence[Drawn]) -> str:
     """Draw visible triangles and edges back to front (painter's algorithm)."""
+    mesh, colors = _merged(items)
     if not mesh.vertices:
         return _svg_document("", 1, 1)
     projected = [(_dot(p, _RIGHT), -_dot(p, _UP)) for p in mesh.vertices]
@@ -115,8 +184,8 @@ def _svg(mesh: Mesh) -> str:
         return f"{x:.1f}", f"{y:.1f}"
 
     front = [
-        (a, b, c)
-        for a, b, c in mesh.triangles
+        ((a, b, c), color)
+        for (a, b, c), color in zip(mesh.triangles, colors, strict=True)
         if _dot(
             _cross(
                 _sub(mesh.vertices[b], mesh.vertices[a]),
@@ -126,35 +195,48 @@ def _svg(mesh: Mesh) -> str:
         )
         > 0
     ]
-    items: list[tuple[float, str]] = []
-    for a, b, c in front:
-        pa, pb, pc = mesh.vertices[a], mesh.vertices[b], mesh.vertices[c]
+    opaque = [triangle for triangle, color in front if color[3] == 1]
+    covers = _Occlusion(projected, depth, opaque, extent)
+
+    drawn: list[tuple[float, str]] = []
+    for (a, b, c), (*rgb, alpha) in front:
+        corners = mesh.vertices[a], mesh.vertices[b], mesh.vertices[c]
         na, nb, nc = mesh.normals[a], mesh.normals[b], mesh.normals[c]
         normal = (na[0] + nb[0] + nc[0], na[1] + nb[1] + nc[1], na[2] + nb[2] + nc[2])
         shade = 0.5 + 0.5 * max(0.0, _dot(_unit(normal), _LIGHT))
-        red, green, blue = (min(255, round(channel * shade)) for channel in FACE_RGB)
+        red, green, blue = (min(255, round(255 * channel * shade)) for channel in rgb)
         color = f"#{red:02x}{green:02x}{blue:02x}"
-        points = " ".join(",".join(screen(p)) for p in (pa, pb, pc))
-        items.append(
-            (
-                (depth[a] + depth[b] + depth[c]) / 3,
-                f'<polygon points="{points}" fill="{color}" stroke="{color}"/>',
+        # The stroke closes the seams between triangles; see-through, it would show.
+        paint = f'stroke="{color}"' if alpha == 1 else f'fill-opacity="{alpha:.3g}"'
+        # One depth for a large triangle can put it in front of another part that hides
+        # it. Among several parts, sort small pieces and leave out the hidden ones.
+        pieces = [corners] if len(items) == 1 else _split(corners, extent / 16)
+        for piece in pieces:
+            middle = _lerp(_lerp(piece[0], piece[1], 0.5), piece[2], 1 / 3)
+            if len(items) > 1 and all(
+                covers(_lerp(point, middle, 0.1)) for point in (*piece, middle)
+            ):
+                continue
+            points = " ".join(",".join(screen(p)) for p in piece)
+            drawn.append(
+                (
+                    _dot(middle, _TOWARD_VIEWER),
+                    f'<polygon points="{points}" fill="{color}" {paint}/>',
+                )
             )
-        )
 
-    items.sort(key=lambda item: item[0])
-    faces = "".join(element for _, element in items)
+    drawn.sort(key=lambda item: item[0])
+    faces = "".join(element for _, element in drawn)
 
-    # Edges go on top, but only the pieces no front face covers.
-    covers = _Occlusion(projected, depth, front, extent)
+    # Edges go on top, but only the pieces no opaque front face covers.
     step = extent / 60
     lines: list[str] = []
     for polyline in mesh.edge_polylines:
         for start, end in itertools.pairwise(polyline):
-            pieces = max(1, math.ceil(math.dist(start, end) / step))
-            for i in range(pieces):
-                s = _lerp(start, end, i / pieces)
-                e = _lerp(start, end, (i + 1) / pieces)
+            steps = max(1, math.ceil(math.dist(start, end) / step))
+            for i in range(steps):
+                s = _lerp(start, end, i / steps)
+                e = _lerp(start, end, (i + 1) / steps)
                 if covers(_lerp(s, e, 0.5)):
                     continue
                 (x1, y1), (x2, y2) = screen(s), screen(e)
@@ -168,6 +250,23 @@ def _lerp(a: Point3D, b: Point3D, t: float) -> Point3D:
         a[1] + (b[1] - a[1]) * t,
         a[2] + (b[2] - a[2]) * t,
     )
+
+
+def _split(corners: _Triangle, limit: float) -> list[_Triangle]:
+    """Halve a triangle across its longest side until no side exceeds ``limit``."""
+    pieces, todo = [], [corners]
+    while todo:
+        a, b, c = todo.pop()
+        # Turn it so that a-b is the longest side; the orientation stays.
+        a, b, c = max(
+            ((a, b, c), (b, c, a), (c, a, b)), key=lambda t: math.dist(t[0], t[1])
+        )
+        if math.dist(a, b) <= limit:
+            pieces.append((a, b, c))
+        else:
+            middle = _lerp(a, b, 0.5)
+            todo += [(a, middle, c), (middle, b, c)]
+    return pieces
 
 
 class _Occlusion:
@@ -247,21 +346,44 @@ def _svg_document(body: str, width: float, height: float) -> str:
 # --- Interactive HTML -------------------------------------------------------
 
 
-def _html(mesh: Mesh, svg: str) -> str:
-    element_id = f"solidfunc-{uuid4().hex}"
-    lines: list[int] = []
+def _mesh_data(mesh: Mesh) -> dict[str, list[float]]:
+    lines: list[float] = []
     edge_points: list[float] = []
     for polyline in mesh.edge_polylines:
         start = len(edge_points) // 3
         lines.append(len(polyline))
         lines.extend(range(start, start + len(polyline)))
         edge_points.extend(round(c, 4) for p in polyline for c in p)
-    data = {
+    return {
         "points": [round(c, 4) for p in mesh.vertices for c in p],
         "normals": [round(c, 4) for n in mesh.normals for c in n],
         "polys": [i for t in mesh.triangles for i in (3, *t)],
         "edgePoints": edge_points,
         "lines": lines,
+    }
+
+
+def _matrix(plane: Plane) -> list[float]:
+    """A place as a 4x4 matrix, column by column, as vtk.js takes it."""
+    columns = (plane.x_dir, plane.y_dir, plane.normal, plane.origin)
+    return [v for c, w in zip(columns, (0, 0, 0, 1), strict=True) for v in (*c, w)]
+
+
+def _html(items: Sequence[Drawn], svg: str) -> str:
+    element_id = f"solidfunc-{uuid4().hex}"
+    # A mesh that is drawn several times is in the page once.
+    meshes: dict[int, Mesh] = {id(item.mesh): item.mesh for item in items}
+    index = {key: i for i, key in enumerate(meshes)}
+    data = {
+        "meshes": [_mesh_data(mesh) for mesh in meshes.values()],
+        "items": [
+            {
+                "mesh": index[id(item.mesh)],
+                "color": item.color,
+                "matrix": None if item.plane is None else _matrix(item.plane),
+            }
+            for item in items
+        ],
     }
     return (
         f'<div id="{element_id}" style="width:100%;max-width:720px;'
@@ -298,12 +420,17 @@ _SCRIPT = """function (elementId, url, data) {
     return result;
   }
 
-  function actor(vtk, input) {
+  function mapperOf(vtk, input) {
     const mapper = vtk.Rendering.Core.vtkMapper.newInstance();
     mapper.setInputData(input);
+    return mapper;
+  }
+
+  function actor(vtk, mapper, matrix) {
     const result = vtk.Rendering.Core.vtkActor.newInstance();
     result.setMapper(mapper);
-    return [result, mapper];
+    if (matrix) result.setUserMatrix(matrix);
+    return result;
   }
 
   withVtk(function (vtk) {
@@ -316,23 +443,35 @@ _SCRIPT = """function (elementId, url, data) {
     view.setContainer(element);
     const renderer = view.getRenderer();
 
-    const surface = polyData(vtk, data.points, data.polys, "getPolys");
-    surface.getPointData().setNormals(vtk.Common.Core.vtkDataArray.newInstance({
-      name: "Normals", numberOfComponents: 3, values: Float32Array.from(data.normals),
-    }));
-    const [faces, faceMapper] = actor(vtk, surface);
-    faceMapper.setResolveCoincidentTopologyToPolygonOffset();
-    faceMapper.setResolveCoincidentTopologyPolygonOffsetParameters(1, 1);
-    faces.getProperty().setColor(0.435, 0.627, 0.737);
-    faces.getProperty().setSpecular(0.1);
-    faces.getProperty().setSpecularPower(50);
-    renderer.addActor(faces);
-
-    if (data.lines.length) {
-      const outline = polyData(vtk, data.edgePoints, data.lines, "getLines");
-      const [edges] = actor(vtk, outline);
-      edges.getProperty().setColor(0.149, 0.243, 0.322);
-      renderer.addActor(edges);
+    const mappers = data.meshes.map(function (mesh) {
+      const surface = polyData(vtk, mesh.points, mesh.polys, "getPolys");
+      surface.getPointData().setNormals(vtk.Common.Core.vtkDataArray.newInstance({
+        name: "Normals", numberOfComponents: 3, values: Float32Array.from(mesh.normals),
+      }));
+      const faces = mapperOf(vtk, surface);
+      faces.setResolveCoincidentTopologyToPolygonOffset();
+      faces.setResolveCoincidentTopologyPolygonOffsetParameters(1, 1);
+      const edges = mesh.lines.length
+        ? mapperOf(vtk, polyData(vtk, mesh.edgePoints, mesh.lines, "getLines"))
+        : null;
+      return {faces, edges};
+    });
+    for (const item of data.items) {
+      const mapper = mappers[item.mesh];
+      const faces = actor(vtk, mapper.faces, item.matrix);
+      const [red, green, blue, opacity] = item.color;
+      faces.getProperty().setColor(red, green, blue);
+      faces.getProperty().setOpacity(opacity);
+      faces.getProperty().setSpecular(0.1);
+      faces.getProperty().setSpecularPower(50);
+      faces.getProperty().setAmbient(0.5);
+      faces.getProperty().setDiffuse(0.3);
+      renderer.addActor(faces);
+      if (mapper.edges) {
+        const edges = actor(vtk, mapper.edges, item.matrix);
+        edges.getProperty().setColor(0.149, 0.243, 0.322);
+        renderer.addActor(edges);
+      }
     }
 
     // A headlight shades the three faces of an isometric box alike; light
@@ -342,8 +481,6 @@ _SCRIPT = """function (elementId, url, data) {
     light.setLightTypeToCameraLight();
     light.setPosition(-0.3, 0.6, 1);
     renderer.addLight(light);
-    faces.getProperty().setAmbient(0.5);
-    faces.getProperty().setDiffuse(0.3);
 
     const camera = renderer.getActiveCamera();
     camera.setFocalPoint(0, 0, 0);

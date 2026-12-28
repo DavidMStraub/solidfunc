@@ -27,7 +27,8 @@ SOLIDFUNC_KERNEL=springrep uv run --no-sync pytest  # the suite on springrep
 ## What the binding has to bridge
 
 - **Names.** springrep names every face after the operation that made it. solidfunc
-  selects by reference, so each call gets a fresh feature name and the names go unused.
+  selects by reference, so each call gets a fresh feature name and the names go unused. STEP files leave
+  them out, so equal shapes give equal files.
 - **Empty results.** A boolean with nothing left returns an empty solid set, not an
   error; the binding turns it into `None`.
 - **Primitives.** `block` grows from its frame's origin; solidfunc's centring convention
@@ -60,7 +61,7 @@ Marked `kernel_differs("springrep", ...)`, expected to fail on springrep only:
 | `test_booleans_of_freeform_profiles` | springrep combines, offsets, and fillets regions of lines and arcs only |
 | `test_offset_that_leaves_nothing` | springrep refuses an offset that swallows an edge, rather than returning nothing |
 
-The other 267 tests pass, and one that checks a SolidCore refusal is skipped. [`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
+The other 282 tests pass, and one that checks a SolidCore refusal is skipped. [`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
 compares the kernels' speed and accuracy.
 
 ## License

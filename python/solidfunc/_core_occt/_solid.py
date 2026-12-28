@@ -229,7 +229,16 @@ def _step_text(shape: Shape, file_name: str, name: str) -> str:
         writer = STEPControl_Writer()
         # Set once the writer has loaded OCCT's STEP settings; they stay set.
         Interface_Static.SetCVal_s("write.step.schema", "AP242DIS")
-        status = writer.Transfer(shape.occt, STEPControl_StepModelType.STEPControl_AsIs)
+        # Disconnected solids are one part, so one product: by default OCCT writes an
+        # assembly. The setting is global, and others in the process may use OCCT.
+        assembly = Interface_Static.IVal_s("write.step.assembly")
+        Interface_Static.SetIVal_s("write.step.assembly", 0)
+        try:
+            status = writer.Transfer(
+                shape.occt, STEPControl_StepModelType.STEPControl_AsIs
+            )
+        finally:
+            Interface_Static.SetIVal_s("write.step.assembly", assembly)
         if status != IFSelect_ReturnStatus.IFSelect_RetDone:
             raise KernelError(
                 f"export_step: OCCT could not translate the shape ({status.name})"

@@ -187,7 +187,7 @@ at runtime, and a type checker rejects a misspelled comparison such as
 | `centroid(shape: Shape, *, relative_tolerance: float = 1e-9) -> Point3D` | Returns the centroid of the volume, the centre of mass at uniform density. Unlike `bounds(shape).center`, it depends on where the material is. |
 | `import_step(path: str \| PathLike[str], /) -> Shape` | Reads a STEP file and merges all closed solids into one shape, placed in world coordinates. Part identity is not kept. |
 | `export_step(shape: Shape, path: str \| PathLike[str], *, name: str = "Part") -> None` | Writes STEP AP242, using `name` as the part label. Overwrites an existing file. |
-| `import_shape(obj: object, /) -> Shape` | Imports a part or assembly from another CAD library, such as CadQuery or build123d. An assembly becomes one shape with every part at its place, combined by a boolean union, so parts that touch or overlap merge; names and colours are not kept. Each call converts the part, so import it once and reuse the result. |
+| `import_shape(obj: object, /) -> Shape` | Imports a part or assembly from another CAD library, such as CadQuery or build123d. An assembly becomes one shape with every part at its place, combined by a boolean union, so parts that touch or overlap merge; names and colours are not kept. To keep the parts apart, see [Assemblies](#assemblies). Each call converts the part, so import it once and reuse the result. |
 
 ## Exchange with other libraries
 
@@ -205,6 +205,32 @@ protocol themselves:
   text that `export_step` writes. STEP is the only format solidfunc provides,
   on every kernel.
 
+## Assemblies
+
+Import the module with `from solidfunc import assembly`. An assembly is an immutable
+tree of nodes, each with a part or with children. The first six names below are
+[cad-assembly](https://github.com/DavidMStraub/cad-assembly)'s own, re-exported; its
+README describes them in full, including how to find and change nodes.
+
+| Signature | Behavior |
+| --- | --- |
+| `assembly.node(part=None, *, name=None, location=None, color=None, children=(), product=None) -> Node` | Places a part, or an assembly of `children`. The part is a `Shape`, another node, or an object of a library that supports `__cad_interface__`. |
+| `assembly.Node` | The type of a node. `tree["front/left"]` finds one, and `with_changes`, `with_added`, and `without` return a changed tree. |
+| `assembly.Location` | A rotation and a translation, relative to the parent node. Made with `translation`, `rotation`, or `frame`, and combined with `*`. |
+| `assembly.Product` | Part number, revision, description, and other properties of a part or assembly. |
+| `assembly.export_step(tree: Node, path) -> None` | Writes the tree as STEP AP242, with each shared part in the file once. `solidfunc.export_step` writes a single shape. |
+| `assembly.import_step(path) -> Node` | Reads a STEP file as a tree. `solidfunc.import_step` merges it into one shape instead. |
+| `assembly.location_on(plane: Plane, /) -> Location` | The location that places a part as `place(part, plane)` does. |
+| `assembly.plane_of(location: Location, /) -> Plane` | The reverse: the plane onto which the location carries world XY. |
+| `assembly.placed(tree: Node, /) -> tuple[PlacedShape, ...]` | Every part at its final place, as `(path, shape, color)`. Parts stay separate. A solidfunc shape stays on its kernel; a part from another library is imported once, onto the current kernel, and an assembly from another library is taken apart. |
+| `assembly.interferences(tree: Node, /, *, min_volume: float = 1e-6) -> tuple[Interference, ...]` | The pairs of parts that share more than `min_volume` mm³, as `(first, second, volume, shape)`. Parts that only touch are not listed. Of two parts on different kernels, the second is converted to the kernel of the first. |
+| `assembly.preview(tree: Node, /) -> Preview` | Shows the tree in 3D and in its colours at the end of a notebook cell. The tree itself shows as an outline. |
+
+A path is a tuple such as `("front", "left")`, and `tree[path]` is its node, except
+inside an assembly from another library.
+
+## Errors
+
 Invalid argument values can raise `ValueError`. The operators `-` and `&`
 raise `EmptyResultError`, a `ValueError` subclass, when their result would be
 empty; `difference()` and `intersection()` return `None` instead.
@@ -217,7 +243,7 @@ propagate as `OSError` subclasses.
 | Signature | Behavior |
 | --- | --- |
 | `tessellate(shape: Shape, /, *, chord_tolerance: float \| None = None) -> Mesh` | Uses the kernel to approximate a shape with triangles and CAD outlines. Chord tolerance is a positive target deviation in millimetres and defaults to a value based on the shape's size. |
-| `solidfunc.view.show(shape: Shape, /, *, chord_tolerance: float \| None = None, screenshot: str \| PathLike[str] \| None = None, jupyter_backend: str = "static") -> None` | Uses optional PyVista to display a part or save a PNG. In Jupyter the default is static. Install `pyvista[jupyter]` for the interactive `"client"` backend. |
+| `solidfunc.view.show(item: Shape \| assembly.Node, /, *, chord_tolerance: float \| None = None, screenshot: str \| PathLike[str] \| None = None, jupyter_backend: str = "static") -> None` | Uses optional PyVista to display a part, or an assembly in its colours, or save a PNG. In Jupyter the default is static. Install `pyvista[jupyter]` for the interactive `"client"` backend. |
 
 A `Shape` that ends a notebook cell displays itself through
 `_repr_mimebundle_`, with no extra Python packages. The bundle has the

@@ -311,7 +311,24 @@ fn _bounds(py: Python<'_>, shape: &Shape) -> ([f64; 3], [f64; 3]) {
 fn _step_text(py: Python<'_>, shape: &Shape, file_name: &str, name: &str) -> PyResult<String> {
     let _ = file_name;
     py.detach(|| step::write(&shape.brep, name))
+        .map(|text| without_face_names(&text))
         .map_err(|error| KernelError::new_err(format!("export_step: {error}")))
+}
+
+/// STEP text without the names of its faces. They hold the counter of [`feature`], so equal
+/// shapes would give different files.
+fn without_face_names(text: &str) -> String {
+    const FACE: &str = "=ADVANCED_FACE('";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(FACE) {
+        let (before, name) = rest.split_at(at + FACE.len());
+        out.push_str(before);
+        // The names are `feature`'s and springrep's own words: no quotes inside.
+        rest = name.find('\'').map_or("", |end| &name[end..]);
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Read every solid of a STEP file into one shape. solidfunc hands the text over decoded as

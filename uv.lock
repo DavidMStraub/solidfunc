@@ -17,6 +17,15 @@ wheels = [
 ]
 
 [[package]]
+name = "cad-assembly"
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/b3/55/dff196daebe4b869df7a781d50e7eaa38325c8f00d0de21fb9b2eb480af6/cad_assembly-0.3.0.tar.gz", hash = "sha256:2f2ae83409d5f0a13037f35a96bfb819050a0d885642b611065222a7c49af259", size = 55430, upload-time = "2026-12-28T10:22:44.895Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/93/5c/d90ce040042903f4b4b60874409f19469fcedb8f23794289d07b43f4c957/cad_assembly-0.3.0-py3-none-any.whl", hash = "sha256:bd855e72e9f7305cebf170494bd5783aa56971c6f9a182058798e26b3b20ddeb", size = 42355, upload-time = "2026-12-28T10:22:43.987Z" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.10.23"
 source = { registry = "https://pypi.org/simple" }
@@ -953,6 +962,9 @@ wheels = [
 [[package]]
 name = "solidfunc"
 source = { editable = "." }
+dependencies = [
+    { name = "cad-assembly" },
+]
 
 [package.optional-dependencies]
 occt = [
@@ -969,7 +981,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "nanocct", marker = "python_full_version >= '3.12' and extra == 'occt'", specifier = "==8.0.2.2" }]
+requires-dist = [
+    { name = "cad-assembly", specifier = ">=0.3" },
+    { name = "nanocct", marker = "python_full_version >= '3.12' and extra == 'occt'", specifier = "==8.0.2.2" },
+]
 provides-extras = ["occt"]
 
 [package.metadata.requires-dev]

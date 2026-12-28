@@ -139,6 +139,42 @@ solidfunc, and a gasket drawn from flat profiles.
 | ![Gasket](https://raw.githubusercontent.com/DavidMStraub/solidfunc/main/docs/gallery/gasket.png) | |
 | [**Gasket**](https://github.com/DavidMStraub/solidfunc/blob/main/examples/gasket.py): flat profiles united, cut, and offset into a window and a sealing bead | |
 
+## Assemblies
+
+`solidfunc.assembly` arranges parts in a tree with names, places, colours, and
+part numbers, reads and writes it as STEP, and finds parts that overlap. The
+parts can come from different kernels.
+
+```python
+import solidfunc as sf
+from solidfunc import assembly
+
+case = sf.box(size_x=80, size_y=50, size_z=30)
+top = max(sf.faces(case), key=lambda face: face.centroid[2])
+lid = sf.box(size_x=80, size_y=50, size_z=5)
+box = assembly.node(
+    name="box",
+    children=[
+        assembly.node(case, name="case", color="#6fa0bc"),
+        assembly.node(
+            lid, name="lid", location=assembly.location_on(sf.Plane.from_face(top))
+        ),
+    ],
+)
+
+assembly.interferences(box)  # () because the parts only touch
+assembly.export_step(box, "box.step")
+assembly.preview(box)  # in 3D, at the end of a notebook cell
+```
+
+[`examples/bolted_lid.py`](https://github.com/DavidMStraub/solidfunc/blob/main/examples/bolted_lid.py)
+adds screws and finds holes that are too tight. Places are fixed: there are no
+joints or constraints.
+
+The tree comes from [cad-assembly](https://github.com/DavidMStraub/cad-assembly),
+a library without a geometry kernel that also works with CadQuery and build123d.
+Its README describes everything a tree can do.
+
 ## Viewing parts
 
 In Jupyter, VS Code, and other notebook frontends, a shape at the end of a
@@ -192,8 +228,8 @@ lofts, and sweeps of profiles drawn with lines, arcs, ellipses, and splines.
 Profiles combine with booleans and take offsets and, except on SolidCore,
 corner fillets. Solids get booleans, placement, fillets, chamfers, and
 shelling, face and edge queries, volume, area, and centroid, and STEP import
-and export. Assemblies, colours, and open sheets and shells aren't supported
-yet. solidfunc is below 1.0: a new minor
+and export. Assemblies have fixed places, without joints. Colours of single faces, and open sheets
+and shells, aren't supported yet. solidfunc is below 1.0: a new minor
 version, such as 0.2, can change the API.
 
 ### Findings

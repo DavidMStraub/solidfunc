@@ -44,6 +44,9 @@ classifiers = [
     "Topic :: Scientific/Engineering",
     "Typing :: Typed",
 ]
+# solidfunc.assembly re-exports it. No upper limit: cad-assembly's own development
+# environment installs solidfunc, and has to resolve before the next version is out.
+dependencies = ["cad-assembly>=0.3"]
 
 [project.optional-dependencies]
 # Experimental: SOLIDFUNC_KERNEL=occt runs solidfunc on OCCT. nanocct needs Python 3.12.
