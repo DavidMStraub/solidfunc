@@ -52,9 +52,11 @@ def _cad_interface(shape: Shape, accept: Sequence[str] | None) -> ShapeDict:
 def import_shape(obj: object, /) -> Shape:
     """Import a part or assembly from another CAD library as a solidfunc shape.
 
-    ``obj`` is, for example, a CadQuery or build123d part. This works with
-    any library that supports the ``__cad_interface__`` protocol and can
-    provide STEP. An assembly becomes one shape with every part at its
+    This works with any library that supports the ``__cad_interface__``
+    protocol and can provide STEP. For other libraries, such as CadQuery and
+    build123d, export a STEP file and use ``import_step``.
+
+    An assembly becomes one shape with every part at its
     place, combined by a boolean union, since a solidfunc shape is a solid:
     parts that touch or overlap merge. Names and colours are not kept. Each
     call converts the part, so import it once and reuse the result.

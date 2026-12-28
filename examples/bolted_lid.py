@@ -27,7 +27,7 @@ def bolted_lid(*, clearance: float = 0.5) -> Node:
 
     rim = sf.Plane(origin=(0, 0, 30))
     top = rim.offset(z=5)
-    bolt = node(screw(), product=Product(name="Screw", number="M4x16"), color="black")
+    bolt = node(screw(), product=Product(name="Screw", number="M4x16"), color="#505050")
     screws = [
         node(
             bolt, name=f"screw {i}", location=assembly.location_on(top.offset(x=x, y=y))

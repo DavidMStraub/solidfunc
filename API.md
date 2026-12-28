@@ -187,7 +187,7 @@ at runtime, and a type checker rejects a misspelled comparison such as
 | `centroid(shape: Shape, *, relative_tolerance: float = 1e-9) -> Point3D` | Returns the centroid of the volume, the centre of mass at uniform density. Unlike `bounds(shape).center`, it depends on where the material is. |
 | `import_step(path: str \| PathLike[str], /) -> Shape` | Reads a STEP file and merges all closed solids into one shape, placed in world coordinates. Part identity is not kept. |
 | `export_step(shape: Shape, path: str \| PathLike[str], *, name: str = "Part") -> None` | Writes STEP AP242, using `name` as the part label. Overwrites an existing file. |
-| `import_shape(obj: object, /) -> Shape` | Imports a part or assembly from another CAD library, such as CadQuery or build123d. An assembly becomes one shape with every part at its place, combined by a boolean union, so parts that touch or overlap merge; names and colours are not kept. To keep the parts apart, see [Assemblies](#assemblies). Each call converts the part, so import it once and reuse the result. |
+| `import_shape(obj: object, /) -> Shape` | Imports a part or assembly from another CAD library that supports [`__cad_interface__`](https://github.com/DavidMStraub/cad-interface). For other libraries, such as CadQuery and build123d, export a STEP file and use `import_step`. An assembly becomes one shape with every part at its place, combined by a boolean union, so parts that touch or overlap merge; names and colours are not kept. To keep the parts apart, see [Assemblies](#assemblies). Each call converts the part, so import it once and reuse the result. |
 
 ## Exchange with other libraries
 
@@ -209,8 +209,9 @@ protocol themselves:
 
 Import the module with `from solidfunc import assembly`. An assembly is an immutable
 tree of nodes, each with a part or with children. The first six names below are
-[cad-assembly](https://github.com/DavidMStraub/cad-assembly)'s own, re-exported; its
-README describes them in full, including how to find and change nodes.
+[cad-assembly](https://github.com/DavidMStraub/cad-assembly)'s own, re-exported. That
+library is independent of the CAD library the parts come from. Its README describes the
+names in full, including how to find and change nodes.
 
 | Signature | Behavior |
 | --- | --- |
