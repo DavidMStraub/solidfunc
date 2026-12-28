@@ -69,6 +69,34 @@ far_away = sf.translate(stud, x=500)
 assert sf.intersection(body, far_away) is None  # they don't touch
 ```
 
+## Repeat a part
+
+There are no functions for patterns, because a Python loop does the same. For a grid, offset
+the plane in both directions:
+
+```python
+hole = sf.cylinder(diameter=4, height=20)
+grid = [
+    sf.place(hole, top.offset(x=x, y=y, z=-15))
+    for x in (-20, 0, 20)
+    for y in (-10, 10)
+]
+drilled = body - sf.union(*grid)
+```
+
+For a circle, place the first one and rotate copies of it around the normal of the plane:
+
+```python
+first = sf.place(hole, top.offset(x=10, z=-15))
+ring = [
+    sf.rotate(
+        first, axis_origin=top.origin, axis_direction=top.normal, angle_deg=60 * i
+    )
+    for i in range(6)
+]
+flange = body - sf.union(*ring)
+```
+
 ## Cut along a plane
 
 `split` cuts a solid in two and returns both parts. The first is the one on the side that
