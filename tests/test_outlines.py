@@ -51,9 +51,6 @@ def test_slot(end: sf.Point2D) -> None:
     assert sf.centroid(solid) == pytest.approx((end[0] / 2, end[1] / 2, 0.5), abs=1e-6)
 
 
-@pytest.mark.kernel_differs(
-    "solidcore", "SolidCore extrudes a partial arc to a spline edge"
-)
 def test_round_parts_are_circular_edges() -> None:
     rounded = sf.rectangle(size_x=10, size_y=6, corner_radius=2)
     assert kinds(rounded) == ["circle"] * 4 + ["line"] * 4

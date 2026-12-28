@@ -123,8 +123,7 @@ If a round or bevel does not fit, the kernel raises `KernelError`; try a smaller
 
     Flat faces, drilled holes, and straight edges are reported alike everywhere. The
     walls of swept and lofted solids are not: a swept pipe has `"spline"` walls on
-    SolidCore and `"cylinder"` walls on the other kernels. The same goes for extruded
-    arcs, such as the corners of a rounded rectangle and the ends of a slot, and for their
-    edges. Select those by position or area instead.
+    SolidCore and `"cylinder"` walls on the other kernels. Select those by position or
+    area instead.
 
 Reference: [Selecting and finishing](../reference/selecting.md)

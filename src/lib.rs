@@ -257,6 +257,10 @@ fn _step_text(py: Python<'_>, shape: &Shape, file_name: &str, name: &str) -> PyR
 
 #[pymodule]
 fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    // SolidCore leaves its fixes of defects inherited from SMLib off unless the application
+    // names them. Without them, an extruded arc is a spline, not a circle and a cylinder.
+    solidcore_ops::session::set_fixes(solidcore::kernel::UpstreamFixes::NAMES.iter().copied())
+        .map_err(|error| KernelError::new_err(error.to_string()))?;
     module.add("KERNEL", "solidcore")?;
     module.add_class::<Shape>()?;
     module.add_function(wrap_pyfunction!(_box, module)?)?;
