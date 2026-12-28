@@ -77,9 +77,7 @@ the plane in both directions:
 ```python
 hole = sf.cylinder(diameter=4, height=20)
 grid = [
-    sf.place(hole, top.offset(x=x, y=y, z=-15))
-    for x in (-20, 0, 20)
-    for y in (-10, 10)
+    sf.place(hole, top.offset(x=x, y=y, z=-15)) for x in (-20, 0, 20) for y in (-10, 10)
 ]
 drilled = body - sf.union(*grid)
 ```
