@@ -9,9 +9,8 @@ switch kernels, see [Choosing a kernel](guide/kernels.md).
 - **2D:** SolidCore has no corner fillet for profiles. springrep combines,
   offsets, and fillets profiles of lines and arcs only, and refuses an
   offset that would split an area.
-- **Solids from profiles:** SolidCore revolves profiles without holes only.
-  springrep sweeps along straight segments or along one curve, not a path of
-  both.
+- **Solids from profiles:** springrep sweeps along straight segments or along
+  one curve, not a path of both.
 - **Errors and files:** only SolidCore names the largest fillet radius that
   fits; springrep and OCCT put a STEP part's name on the product rather
   than the solid.

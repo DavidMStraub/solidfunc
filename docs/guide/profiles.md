@@ -85,8 +85,8 @@ hub = sf.revolve(sf.profile(half), axis_direction=(0, 0, 1))
 <!-- render: hub -->
 ![A turned hub with a bore](../images/hub.png)
 
-The bore is there because the outline starts 4 mm from the axis. SolidCore can't revolve
-a profile that has holes of its own.
+The bore is there because the outline starts 4 mm from the axis. Holes in the profile
+become closed channels around the axis.
 
 **Sweep** moves a profile along a path. The profile must lie at the start of the path, at a
 right angle to it. `Plane.from_normal` makes that plane:

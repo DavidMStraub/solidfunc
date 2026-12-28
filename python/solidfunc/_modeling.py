@@ -69,13 +69,13 @@ def revolve(
     axis_origin: Point3D = (0.0, 0.0, 0.0),
     angle_deg: float = 360.0,
 ) -> Shape:
-    """Revolve a single-boundary profile into a capped solid.
+    """Revolve a profile into a capped solid.
 
     The axis passes through the world point ``axis_origin`` in the world
     direction ``axis_direction`` and must lie in the profile's plane.
     ``angle_deg`` is in (0, 360] degrees and follows the right-hand rule.
     The profile must lie on one side of the axis, and its boundary may
-    touch the axis.
+    touch the axis. Holes in the profile become channels in the solid.
     """
     p = _require_profile("revolve", profile)
     k = current()

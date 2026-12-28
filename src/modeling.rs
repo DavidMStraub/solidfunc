@@ -41,7 +41,7 @@ fn placed(segments: &[Seg2], plane: &Plane) -> Result<Vec<Curve>> {
 fn outer(profile: &Profile) -> PyResult<&[Seg2]> {
     if !profile.region.holes.is_empty() {
         return Err(PyValueError::new_err(
-            "revolve and loft require a profile without holes",
+            "loft requires a profile without holes",
         ));
     }
     Ok(&profile.region.outer.segs)
@@ -378,10 +378,9 @@ fn _revolve(
     axis: [f64; 3],
     angle: f64,
 ) -> PyResult<Shape> {
-    outer(profile)?;
     py.detach(|| {
-        let boundaries = profile.placed(&plane(frame))?;
-        sweep::revolve(&boundaries[0], origin, axis, angle, true)
+        let boundaries = profile.placed(&plane(frame))?.concat();
+        sweep::revolve(&boundaries, origin, axis, angle, true)
     })
     .map(|body| Shape { body })
     .map_err(|error| kernel_error("revolve", error))

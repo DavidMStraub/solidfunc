@@ -395,3 +395,19 @@ def test_a_fillet_too_large_names_the_largest_that_fits() -> None:
     top = max(sf.faces(block), key=lambda face: face.centroid[2])
     with pytest.raises(sf.KernelError, match="largest .* that fits"):
         sf.fillet(block, sf.edges(top), radius=6)
+
+
+@pytest.mark.parametrize("angle", [360, 200, 90])
+def test_revolve_a_profile_with_holes(angle: float) -> None:
+    xz = sf.Plane(y_dir=(0, 0, 1))
+    outer = sf.rectangle(size_x=10, size_y=8, center=(20, 0), plane=xz)
+    holes = [
+        sf.circle(radius=1, center=(17.5, 0), plane=xz),
+        sf.rectangle(size_x=2, size_y=3, center=(22, 1), plane=xz),
+    ]
+    profile = sf.profile(outer, holes=holes)
+    solid = sf.revolve(profile, axis_direction=(0, 0, 1), angle_deg=angle)
+    # Pappus: the area times the way of its centroid.
+    moment = 20 * 80 - 17.5 * pi - 22 * 6
+    assert sf.volume(solid) == pytest.approx(angle * pi / 180 * moment)
+    assert len(sf.faces(solid)) == (9 if angle == 360 else 11)
