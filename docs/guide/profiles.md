@@ -1,0 +1,127 @@
+# Profiles and solids
+
+To make a solid from a drawing, you join curves into a closed path, fill the path to get a
+profile, and then extrude, revolve, sweep, or loft the profile.
+
+| | What it is | Made with |
+| --- | --- | --- |
+| **Curve** | one line, arc, ellipse, or spline | `line`, `arc`, `arc_through`, `circle`, `ellipse`, `spline`, `bezier` |
+| **Path** | curves joined end to end | `polyline`, `polygon`, `rectangle`, `path` |
+| **Profile** | a filled area, with or without holes | `profile` |
+
+`extrude`, `revolve`, and `sweep` need a profile. Curves and paths serve as boundaries, or as
+the route of a sweep.
+
+## Draw an outline
+
+For straight-sided outlines, use `rectangle` or `polygon`. For anything else, join pieces
+with `path`. Each piece must start where the last one ended:
+
+```python
+import solidfunc as sf
+
+slot = sf.path(
+    [
+        sf.line((-20, -8), (20, -8)),
+        sf.arc_through((20, -8), (28, 0), (20, 8)),
+        sf.line((20, 8), (-20, 8)),
+        sf.arc_through((-20, 8), (-28, 0), (-20, -8)),
+    ]
+)
+plate = sf.profile(slot, holes=[sf.circle(radius=4, center=(x, 0)) for x in (-20, 20)])
+link = sf.extrude(plate, distance=6)
+```
+
+<!-- render: link -->
+![A flat link with round ends and two holes](../images/link.png)
+
+## Combine profiles
+
+Profiles can be added, subtracted, and intersected with `+`, `-`, and `&`, like solids.
+Arcs stay exact.
+
+`offset` moves the whole boundary outwards, or inwards with a negative distance. The
+difference of a profile and its offset is a wall of constant thickness:
+
+```python
+outer = sf.profile(sf.rectangle(size_x=50, size_y=30)) + sf.profile(
+    sf.circle(radius=15, center=(25, 0))
+)
+frame = sf.extrude(outer - sf.offset(outer, distance=-3), distance=10)
+```
+
+<!-- render: frame -->
+![A thin-walled frame with one round end](../images/frame.png)
+
+Growing outwards rounds the corners, so offsetting a smaller rectangle is a way to get a
+rounded one on every kernel. Rounding chosen corners with `fillet(profile, corners, ...)`
+does not work on SolidCore, the default kernel. Round the edges of the solid instead.
+
+## Four ways to make a solid
+
+**Extrude** moves a profile straight along its plane's normal, as above.
+
+**Revolve** turns it around an axis that lies in its plane. Draw half the cross-section,
+on one side of the axis:
+
+```python
+upright = sf.Plane(y_dir=(0, 0, 1))
+half = sf.polygon([(4, 0), (20, 0), (20, 5), (9, 8), (9, 20), (4, 20)], plane=upright)
+hub = sf.revolve(sf.profile(half), axis_direction=(0, 0, 1))
+```
+
+<!-- render: hub -->
+![A turned hub with a bore](../images/hub.png)
+
+The bore is there because the outline starts 4 mm from the axis. SolidCore can't revolve
+a profile that has holes of its own.
+
+**Sweep** moves a profile along a path. The profile must lie at the start of the path, at a
+right angle to it. `Plane.from_normal` makes that plane:
+
+```python
+route = sf.polyline([(0, 0, 0), (40, 0, 0), (40, 40, 0)])
+start = sf.Plane.from_normal(origin=route.point_at(0), normal=route.tangent_at(0))
+ring = sf.profile(
+    sf.circle(radius=8, plane=start), holes=[sf.circle(radius=6, plane=start)]
+)
+tube = sf.sweep(ring, route)
+```
+
+<!-- render: tube -->
+![A tube with a mitred corner](../images/tube.png)
+
+Sharp corners between straight segments are mitred.
+
+**Loft** blends between profiles on different planes:
+
+```python
+bottom = sf.profile(sf.circle(radius=25))
+top = sf.profile(sf.rectangle(size_x=60, size_y=40, plane=sf.Plane(origin=(0, 0, 50))))
+duct = sf.loft([bottom, top])
+```
+
+<!-- render: duct -->
+![A transition from a circle to a rectangle](../images/duct.png)
+
+Sections for a loft can't have holes. For a hollow duct, make a second, smaller loft and
+subtract it, or use `shell`.
+
+## Start from a primitive
+
+`box`, `cylinder`, `cone`, `sphere`, and `torus` make solids directly. They are centred on
+the Z axis and rise from z = 0. `shell` hollows out a solid:
+
+```python
+block = sf.box(size_x=60, size_y=40, size_z=25)
+lid_side = max(sf.faces(block), key=lambda face: face.centroid[2])
+tray = sf.shell(block, [lid_side], thickness=2)
+```
+
+<!-- render: tray -->
+![An open box with thin walls](../images/tray.png)
+
+The faces you list are left open. The outside keeps its size, unless you pass
+`side="outward"`.
+
+Reference: [Profiles](../reference/profiles.md), [Solids](../reference/solids.md)

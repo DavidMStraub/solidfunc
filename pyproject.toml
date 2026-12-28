@@ -67,6 +67,12 @@ dev = [
     "ruff>=0.15,<1",
     "twine>=6,<7",
 ]
+# The documentation site. cad-assembly: solidfunc.assembly re-exports it.
+docs = [
+    "cad-assembly>=0.3",
+    "mkdocstrings-python>=2,<3",
+    "zensical==0.1.8",
+]
 
 [tool.maturin]
 python-source = "python"

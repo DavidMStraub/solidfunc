@@ -2,7 +2,7 @@
 
 solidfunc runs the same API on SolidCore, springrep, and OCCT. This page lists
 where they differ and what the comparison has shown so far. To install and
-switch kernels, see the [README](../README.md#kernels).
+switch kernels, see the [README](https://github.com/DavidMStraub/solidfunc#kernels).
 
 ## What differs
 
@@ -19,9 +19,9 @@ switch kernels, see the [README](../README.md#kernels).
   by 1e-7 mm, a smooth loft differs by about 0.03% between kernels, and
   kernels may split a solid into faces differently.
 
-The backends' READMEs, [springrep](../backends/springrep/README.md) and
-[OCCT](../python/solidfunc/_core_occt/README.md), list each test that differs and
-what each binding has to bridge. The [benchmark](../bench/results.md) compares
+The backends' READMEs, [springrep](https://github.com/DavidMStraub/solidfunc/blob/main/backends/springrep/README.md) and
+[OCCT](https://github.com/DavidMStraub/solidfunc/blob/main/python/solidfunc/_core_occt/README.md), list each test that differs and
+what each binding has to bridge. The [benchmark](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md) compares
 accuracy and build times.
 
 ## Exchange between kernels

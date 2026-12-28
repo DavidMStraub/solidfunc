@@ -1,0 +1,70 @@
+[project]
+site_name = "solidfunc"
+site_description = "Typed, functional Python CAD on interchangeable B-rep kernels"
+site_url = "https://davidstraub.de/solidfunc/"
+repo_url = "https://github.com/DavidMStraub/solidfunc"
+repo_name = "DavidMStraub/solidfunc"
+extra_css = ["assets/brand.css"]
+nav = [
+    {"Home" = "index.md"},
+    {"Tutorial" = "tutorial.md"},
+    {"Guides" = [
+        {"Profiles and solids" = "guide/profiles.md"},
+        {"Placing and combining" = "guide/placing.md"},
+        {"Selecting faces and edges" = "guide/selecting.md"},
+        {"Assemblies" = "guide/assemblies.md"},
+        {"Viewing and files" = "guide/files.md"},
+        {"Choosing a kernel" = "guide/kernels.md"},
+    ]},
+    {"Gallery" = "gallery.md"},
+    {"Reference" = [
+        {"Profiles" = "reference/profiles.md"},
+        {"Solids" = "reference/solids.md"},
+        {"Placing and combining" = "reference/changing.md"},
+        {"Selecting and finishing" = "reference/selecting.md"},
+        {"Measuring and files" = "reference/files.md"},
+        {"Assemblies" = "reference/assemblies.md"},
+        {"Kernels and errors" = "reference/kernels.md"},
+        {"Kernel notes" = "kernels.md"},
+    ]},
+]
+
+[project.theme]
+logo = "logo/icon.svg"
+favicon = "logo/favicon.svg"
+font = false  # system fonts: nothing is loaded from Google
+features = [
+    "content.code.copy",
+    "navigation.footer",
+    "navigation.sections",
+    "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["python"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+heading_level = 3
+members_order = "__all__"
+preload_modules = ["cad_assembly"]
+separate_signature = true
+show_root_heading = true
+show_root_full_path = false
+show_signature_annotations = true
+show_source = false
