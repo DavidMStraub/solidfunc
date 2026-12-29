@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 use springrep::Error;
 use springrep::math::Vec2;
 use springrep::profile::Names;
-use springrep::profile::region::{Op, Region};
+use springrep::profile::region::{Op, Region, Seg};
 
 use crate::kernel_error;
 use crate::planar::Profile;
@@ -14,6 +14,8 @@ use crate::planar::Profile;
 const CORNER_TOLERANCE: f64 = 1e-6;
 /// Segments that meet at a smaller angle than this, in radians, meet smoothly.
 const SMOOTH: f64 = 1e-7;
+/// The part of a side, from its far end, that a fillet can't use where the side is split.
+const FAR_END: f64 = 1e-6;
 
 /// The region of disjoint profiles, each segment named by its place.
 fn region(operation: &str, profiles: &[PyRef<'_, Profile>]) -> PyResult<Region> {
@@ -134,18 +136,31 @@ fn _profile_fillet(
             .cloned()
             .unwrap_or_default()
     };
-    let chosen: Vec<(String, String)> = corners(&region)
+    let chosen: Vec<_> = corners(&region)
         .into_iter()
         .filter(|&(_, _, p)| {
             at.iter()
                 .any(|&(x, y)| (p.x - x).hypot(p.y - y) <= CORNER_TOLERANCE)
         })
-        .map(|(l, i, _)| {
-            let n = region.loops[l].segs.len();
-            (name(&region, l, (i + n - 1) % n), name(&region, l, i))
-        })
         .collect();
-    for (a, b) in chosen {
+    let mut sides: Vec<(String, String)> = Vec::new();
+    for (l, i, _) in &chosen {
+        let (l, i, n) = (*l, *i, region.loops[*l].segs.len());
+        let before = (i + n - 1) % n;
+        sides.push((name(&region, l, before), name(&region, l, i)));
+        // springrep rounds every corner between two named sides. A loop of two sides, such as
+        // half a disc, has two of those, so rename the far end of one side to keep the other.
+        if n == 2 && chosen.iter().filter(|other| other.0 == l).count() == 1 {
+            let side = &mut region.loops[l].segs[before];
+            let far = Seg {
+                geom: side.geom.sub(0.0, FAR_END),
+                names: Names::from([format!("far end of {l}")]),
+            };
+            side.geom = side.geom.sub(FAR_END, 1.0);
+            region.loops[l].segs.insert(before, far);
+        }
+    }
+    for (a, b) in sides {
         region
             .fillet(&a, &b, radius)
             .map_err(|error| kernel_error("fillet", error))?;
@@ -154,11 +169,12 @@ fn _profile_fillet(
         .check_simple()
         .map_err(|error| kernel_error("fillet", error))?;
     let mut made = profiles("fillet", &region)?;
+    // A hole that a rounded corner leaves outside belongs to no profile.
     match made.len() {
-        1 => Ok(made.remove(0)),
+        1 if made[0].sketch.loops.len() == region.loops.len() => Ok(made.remove(0)),
         _ => Err(kernel_error(
             "fillet",
-            Error::Unsupported("a fillet that splits the region".into()),
+            Error::Unsupported("a rounded corner would cut off a hole or split the region".into()),
         )),
     }
 }

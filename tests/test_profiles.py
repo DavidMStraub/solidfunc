@@ -198,6 +198,19 @@ solidcore_only = pytest.mark.skipif(
 )
 
 
+def test_a_fillet_must_not_cross_the_outline() -> None:
+    # A notch from the right, whose tip is 1 mm from the corner at the origin.
+    notched = square(0, 0, 10) - sf.profile(sf.polygon([(1, 1), (11, 4), (11, 6)]))
+    assert area(sf.fillet(notched, [(0, 0)], radius=1.0)) < area(notched)
+    with pytest.raises(sf.KernelError):
+        sf.fillet(notched, [(0, 0)], radius=5.0)
+
+
+not_on_solidcore = pytest.mark.skipif(
+    KERNEL == "solidcore", reason="SolidCore rounds corners between straight lines only"
+)
+
+
 @solidcore_only
 def test_two_fillets_can_use_up_a_side() -> None:
     p = square(0, 0, 10)
@@ -206,13 +219,42 @@ def test_two_fillets_can_use_up_a_side() -> None:
     assert sf.corners(disc) == ()
 
 
-@solidcore_only
 def test_a_fillet_must_not_cross_another_boundary() -> None:
     holed = square(0, 0, 10) - sf.profile(sf.circle(radius=0.5, center=(1, 1)))
     assert area(sf.fillet(holed, [(0, 0)], radius=1.0)) < area(holed)
     for radius in (3.0, 9.0):  # the arc crosses the hole, or leaves it outside
-        with pytest.raises(sf.KernelError, match="cross the outline or a hole"):
+        with pytest.raises(sf.KernelError):
             sf.fillet(holed, [(0, 0)], radius=radius)
+
+
+@not_on_solidcore
+def test_one_corner_of_half_a_disc() -> None:
+    """Both corners lie between the same two sides, but only one is asked for."""
+    half = sf.profile(sf.circle(radius=8)) - square(-20, -20, 20) - square(0, -20, 20)
+    one = area(half) - area(sf.fillet(half, [(8, 0)], radius=1.0))
+    assert one > 0.01
+    both = area(half) - area(sf.fillet(half, sf.corners(half), radius=1.0))
+    assert both == pytest.approx(2 * one)
+
+
+@not_on_solidcore
+def test_a_fillet_that_does_not_fit_beside_an_arc() -> None:
+    """OCCT reports success for these, with an arc that runs across a side."""
+    bitten = square(0, 0, 10) - sf.profile(sf.circle(radius=3, center=(5, 10)))
+    assert area(sf.fillet(bitten, [(2, 10)], radius=0.5)) < area(bitten)
+    with pytest.raises(sf.KernelError):
+        sf.fillet(bitten, [(2, 10)], radius=5.0)
+
+
+def test_a_fillet_keeps_the_holes() -> None:
+    plate = square(0, 0, 10) - sf.profile(sf.circle(radius=1, center=(5, 5)))
+    rounded = sf.fillet(plate, [(0, 0)], radius=2.0)
+    assert repr(rounded) == "<Profile with 1 hole>"
+    assert area(rounded) == pytest.approx(100 - pi - (4 - pi))
+    assert sf.volume(sf.extrude(rounded, distance=3)) == pytest.approx(
+        3 * area(rounded)
+    )
+    assert len(sf.corners(rounded)) == 3
 
 
 @solidcore_only

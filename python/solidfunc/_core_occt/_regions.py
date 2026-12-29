@@ -15,11 +15,13 @@ from nanocct.BRepAlgoAPI import (
     BRepAlgoAPI_Fuse,
 )
 from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_Transform
+from nanocct.BRepCheck import BRepCheck_Analyzer
 from nanocct.BRepClass import BRepClass_FaceClassifier
 from nanocct.BRepFilletAPI import BRepFilletAPI_MakeFillet2d
 from nanocct.BRepGProp import BRepGProp
 from nanocct.BRepOffsetAPI import BRepOffsetAPI_MakeOffset
 from nanocct.BRepTools import BRepTools_WireExplorer
+from nanocct.ChFi2d import ChFi2d_ConstructionError
 from nanocct.GeomAbs import GeomAbs_JoinType
 from nanocct.gp import gp_Ax3, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec
 from nanocct.GProp import GProp_GProps
@@ -27,7 +29,7 @@ from nanocct.TopAbs import TopAbs_Orientation, TopAbs_ShapeEnum, TopAbs_State
 from nanocct.TopExp import TopExp_Explorer
 from nanocct.TopoDS import TopoDS_Face, TopoDS_Shape, TopoDS_Wire
 
-from ._base import KernelError, Shape, kernel_call, shape_list, unified
+from ._base import KernelError, Shape, kernel_call, shape_list, shape_map, unified
 from ._planar import _XY, PlaneTuple, Point2, Profile, _face_wires, placement
 from ._solid import _bounds
 
@@ -201,27 +203,51 @@ def _profile_corners(profile: Profile) -> list[Point2]:
 
 
 def _profile_fillet(profile: Profile, corners: list[Point2], radius: float) -> Profile:
-    def run() -> Profile:
-        fillet = BRepFilletAPI_MakeFillet2d(profile._face)
-        explorer = TopExp_Explorer(profile._face, TopAbs_ShapeEnum.TopAbs_VERTEX)
-        done: list[TopoDS_Shape] = []
-        while explorer.More():
-            vertex = TopoDS.Vertex(explorer.Current())
-            explorer.Next()
-            if any(vertex.IsSame(v) for v in done):
-                continue
+    refusal = "fillet: OCCT could not round the corners; the radius may not fit"
+
+    def rounded(wire: TopoDS_Wire) -> TopoDS_Face:
+        """The area inside one boundary, with its corners rounded."""
+        face = BRepBuilderAPI_MakeFace(_XY, wire, True).Face()
+        fillet = BRepFilletAPI_MakeFillet2d(face)
+        vertices = shape_map(face, TopAbs_ShapeEnum.TopAbs_VERTEX)
+        count = 0
+        for index in range(1, vertices.Extent() + 1):
+            vertex = TopoDS.Vertex(vertices.FindKey(index))
             p = BRep_Tool.Pnt_s(vertex)
             if any(
                 math.hypot(p.X() - x, p.Y() - y) <= _CORNER_TOLERANCE
                 for x, y in corners
             ):
                 fillet.AddFillet(vertex, radius)
-                done.append(vertex)
+                if fillet.Status() != ChFi2d_ConstructionError.ChFi2d_IsDone:
+                    raise KernelError(refusal)
+                count += 1
+        if not count:
+            return face
         fillet.Build()
-        if not fillet.IsDone():
-            raise KernelError(
-                "fillet: OCCT could not round the corners; the radius may not fit"
-            )
-        return Profile(TopoDS.Face(fillet.Shape()))
+        # OCCT can report success for a corner it skipped or an arc that crosses a side.
+        if (
+            not fillet.IsDone()
+            or fillet.NbFillet() != count
+            or not BRepCheck_Analyzer(fillet.Shape()).IsValid()
+        ):
+            raise KernelError(refusal)
+        return TopoDS.Face(fillet.Shape())
+
+    def run() -> Profile:
+        # With holes in the face, OCCT joins them and the outline into one broken wire.
+        faces = [rounded(wire) for wire in _face_wires(profile._face)]
+        faces.sort(key=_area, reverse=True)
+        outer, *holes = faces
+        if not holes:
+            return Profile(outer)
+        cut = BRepAlgoAPI_Cut()
+        cut.SetArguments(shape_list([outer]))
+        cut.SetTools(shape_list(holes))
+        made = _run("fillet", cut)
+        expected = _area(outer) - sum(_area(hole) for hole in holes)
+        if len(made) != 1 or abs(_area(made[0]._face) - expected) > 1e-9 * _area(outer):
+            raise KernelError("fillet: a rounded corner would cross a hole")
+        return made[0]
 
     return kernel_call("fillet", run)
