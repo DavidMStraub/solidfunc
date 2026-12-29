@@ -28,6 +28,7 @@ from ._modeling import (
     _polyline3d,
     _revolve,
     _sweep,
+    _sweep_helix,
 )
 from ._planar import (
     Curve2D,
@@ -148,6 +149,7 @@ __all__ = [
     "_sphere",
     "_step_text",
     "_sweep",
+    "_sweep_helix",
     "_tessellate",
     "_torus",
     "_translate",

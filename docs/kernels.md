@@ -11,6 +11,9 @@ switch kernels, see [Choosing a kernel](guide/kernels.md).
   arcs only, and refuses an offset that would split an area.
 - **Solids from profiles:** springrep sweeps along straight segments or along
   one curve, not a path of both.
+- **Helices:** SolidCore joins turns that overlap; springrep and OCCT refuse
+  them, and profiles that touch the axis. OCCT's booleans can go wrong on
+  threads: a nut came out with the wrong volume, without an error.
 - **Errors and files:** only SolidCore names the largest fillet radius that
   fits; springrep and OCCT put a STEP part's name on the product rather
   than the solid.

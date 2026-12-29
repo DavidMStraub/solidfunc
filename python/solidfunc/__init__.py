@@ -58,7 +58,7 @@ from ._interface import convert, import_shape
 from ._kernel import KernelName, available_kernels, current_kernel, kernel, set_kernel
 from ._kinds import EdgeKind, FaceKind
 from ._mesh import Mesh, tessellate
-from ._modeling import extrude, loft, place, revolve, split, sweep
+from ._modeling import extrude, loft, place, revolve, split, sweep, sweep_helix
 from ._shape import Edge, Face, Shape, Vertex
 from ._topology import chamfer, edges, faces, fillet, shell, vertices
 
@@ -130,6 +130,7 @@ __all__ = [
     "spline",
     "split",
     "sweep",
+    "sweep_helix",
     "tessellate",
     "torus",
     "translate",

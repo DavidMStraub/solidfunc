@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 from itertools import product
-from math import radians
+from math import isfinite, radians
 from typing import overload
 
 from ._api import Point3D, bounds, box, difference, intersection
@@ -43,15 +43,25 @@ def _path(operation: str, value: object) -> Path:
     raise TypeError(f"{operation} takes a curve or path, not {type(value).__name__}")
 
 
-def extrude(profile: Profile, *, distance: float) -> Shape:
+def extrude(profile: Profile, *, distance: float, twist_deg: float = 0.0) -> Shape:
     """Return a solid by sweeping a profile along its plane's normal.
 
     ``distance`` is a finite, nonzero signed distance in millimetres.
     Positive follows the normal of the profile's plane, negative goes the
-    other way. The solid is built on the current kernel. Passing a curve or
-    path instead of a ``Profile`` raises ``TypeError``.
+    other way. ``twist_deg`` turns the profile on the way about the normal
+    through the origin of its plane, by that many degrees over the whole
+    distance, following the right-hand rule about the normal. The solid is
+    built on the current kernel. Passing a curve or path instead of a
+    ``Profile`` raises ``TypeError``.
     """
     p = _require_profile("extrude", profile)
+    if not isfinite(twist_deg):
+        raise ValueError("extrude: twist_deg must be finite")
+    if twist_deg:
+        if not isfinite(distance) or distance == 0:
+            raise ValueError("distance must be finite and nonzero")
+        turns = twist_deg / 360
+        return _helical(p, p.plane.origin, p.plane.normal, distance / turns, turns)
     k = current()
     plane = _plane_tuple(p.plane)
     return _united(k, [k._extrude(r, distance, plane) for r in p._native_in(k)])
@@ -139,6 +149,62 @@ def sweep(profile: Profile, path: Path | Curve, /) -> Shape:
     k = current()
     frame, spine = _plane_tuple(moved.plane), route._spatial(k)
     return _united(k, [k._sweep(r, frame, spine) for r in moved._native_in(k)])
+
+
+def sweep_helix(
+    profile: Profile,
+    *,
+    axis_direction: Point3D,
+    axis_origin: Point3D = (0.0, 0.0, 0.0),
+    pitch: float,
+    turns: float,
+    left_handed: bool = False,
+) -> Shape:
+    """Turn a profile about an axis while it moves along it, to form a solid.
+
+    The axis passes through the world point ``axis_origin`` in the world
+    direction ``axis_direction``, and the profile moves in that direction.
+    ``pitch`` is the positive distance in millimetres that it covers in one
+    turn, and ``turns`` the positive number of turns, which need not be
+    whole. The helix is right-handed unless ``left_handed``.
+
+    The profile's plane must contain the axis, for a spring or a thread, or
+    be at right angles to it, for a twisted bar. A profile beside the axis
+    must stay on one side of it, and must not be so tall that its turns
+    overlap. The kernel can also refuse one that touches the axis or its own
+    next turn.
+    """
+    p = _require_profile("sweep_helix", profile)
+    if not (isfinite(pitch) and pitch > 0 and isfinite(turns) and turns > 0):
+        raise ValueError("sweep_helix: pitch and turns must be positive and finite")
+    axis = Plane.from_normal(origin=axis_origin, normal=axis_direction)
+    normal = p.plane.normal
+    leaning = abs(_dot(normal, axis.normal))
+    offset = abs(_dot(_sub(axis.origin, p.plane.origin), normal))
+    if leaning < 1 - 1e-9 and (leaning > 1e-9 or offset > 1e-6):
+        raise ValueError(
+            "sweep_helix: the profile's plane must contain the axis or be at right "
+            "angles to it"
+        )
+    sense = -1.0 if left_handed else 1.0
+    return _helical(p, axis.origin, axis.normal, sense * pitch, sense * turns)
+
+
+def _helical(
+    p: Profile, origin: Point3D, axis: Point3D, pitch: float, turns: float
+) -> Shape:
+    """Turn a profile about a unit axis, by the right-hand rule or, for negative
+    ``turns``, against it, while it moves ``pitch * turns`` along the axis."""
+    if turns < 0:
+        x, y, z = axis
+        # Seen along the reversed axis the turn and the way both change sign, so the
+        # pitch does not.
+        axis, turns = (-x, -y, -z), -turns
+    k, plane = current(), _plane_tuple(p.plane)
+    return _united(
+        k,
+        [k._sweep_helix(r, plane, origin, axis, pitch, turns) for r in p._native_in(k)],
+    )
 
 
 @overload

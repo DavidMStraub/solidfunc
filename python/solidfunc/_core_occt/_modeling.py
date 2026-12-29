@@ -7,17 +7,24 @@ from collections.abc import Sequence
 from typing import final
 
 import nanocct.TopoDS as TopoDS
-from nanocct.BRepAlgoAPI import BRepAlgoAPI_Cut
+from nanocct.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
 from nanocct.BRepBuilderAPI import (
+    BRepBuilderAPI_MakeEdge,
     BRepBuilderAPI_MakeWire,
+    BRepBuilderAPI_Transform,
     BRepBuilderAPI_TransitionMode,
 )
+from nanocct.BRepGProp import BRepGProp
+from nanocct.BRepLib import BRepLib
 from nanocct.BRepOffsetAPI import (
     BRepOffsetAPI_MakePipeShell,
     BRepOffsetAPI_ThruSections,
 )
 from nanocct.BRepPrimAPI import BRepPrimAPI_MakeRevol
-from nanocct.gp import gp_Ax1
+from nanocct.Geom import Geom_CylindricalSurface
+from nanocct.Geom2d import Geom2d_Line
+from nanocct.gp import gp_Ax1, gp_Ax3, gp_Dir2d, gp_Pnt2d, gp_Trsf
+from nanocct.GProp import GProp_GProps
 from nanocct.TopoDS import TopoDS_Shape, TopoDS_Wire
 
 from ._base import (
@@ -29,9 +36,11 @@ from ._base import (
     kernel_call,
     pnt,
     repr_count,
+    vec,
 )
 from ._curves import Conic, Line, Piece, Point, Spline
-from ._planar import Path2D, PlaneTuple, Profile, placement
+from ._planar import Path2D, PlaneTuple, Profile, _Placement, placement
+from ._solid import _bounds
 
 
 def _start(piece: Piece) -> Point:
@@ -320,3 +329,98 @@ def _sweep(profile: Profile, plane: PlaneTuple, path: Path3D) -> Shape:
         return outer
 
     return Shape(kernel_call("sweep", build))
+
+
+def _helix(
+    origin: Point, axis: Point, radius: float, pitch: float, turns: float
+) -> TopoDS_Wire:
+    """A right-handed helix about an axis: a line on the cylinder's parameters."""
+    cylinder = Geom_CylindricalSurface(gp_Ax3(pnt(origin), direction(axis)), radius)
+    line = Geom2d_Line(gp_Pnt2d(0.0, 0.0), gp_Dir2d(2 * math.pi, pitch))
+    edge = BRepBuilderAPI_MakeEdge(
+        line, cylinder, 0.0, turns * math.hypot(2 * math.pi, pitch)
+    ).Edge()
+    BRepLib.BuildCurves3d_s(edge)
+    return BRepBuilderAPI_MakeWire(edge).Wire()
+
+
+def _check_turns(
+    profile: Profile,
+    place: _Placement,
+    origin: Point,
+    axis: Point,
+    pitch: float,
+    turns: float,
+) -> None:
+    """Refuse a profile beside the axis that reaches it, or whose turns overlap: OCCT
+    makes a solid that crosses itself."""
+    along = direction(axis)
+    if abs(place.normal.Dot(along)) > 0.5:
+        return  # square to the axis: a twisted extrusion never meets itself
+    face = profile.face(place)
+    trsf = gp_Trsf()
+    trsf.SetDisplacement(gp_Ax3(pnt(origin), along, place.normal), gp_Ax3())
+    # The profile's normal is now X and the axis Z, so Y is the distance from the axis.
+    lower, upper = _bounds(Shape(BRepBuilderAPI_Transform(face, trsf, True).Shape()))
+    if lower[1] < 1e-6 and upper[1] > -1e-6:
+        raise KernelError(
+            "sweep_helix: the profile must stay clear of the axis on OCCT"
+        )
+    if turns > 1:
+        rise = gp_Trsf()
+        rise.SetTranslation(vec(axis).Multiplied(pitch))
+        common = BRepAlgoAPI_Common(
+            face, BRepBuilderAPI_Transform(face, rise, True).Shape()
+        )
+        props = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(common.Shape(), props)
+        if abs(props.Mass()) > 1e-6:
+            raise KernelError(
+                "sweep_helix: the turns overlap; the pitch is too short for the profile"
+            )
+
+
+def _sweep_helix(
+    profile: Profile,
+    plane: PlaneTuple,
+    origin: Point,
+    axis: Point,
+    pitch: float,
+    turns: float,
+) -> Shape:
+    place = placement(plane)
+    _check_turns(profile, place, origin, axis, pitch, turns)
+    height = pitch * turns
+    end = tuple(o + a * height for o, a in zip(origin, axis, strict=True))
+    spine = BRepBuilderAPI_MakeWire(
+        BRepBuilderAPI_MakeEdge(pnt(origin), pnt(end)).Edge()
+    ).Wire()
+    guide = _helix(origin, axis, 1.0, pitch, turns)
+
+    def swept(section: TopoDS_Wire) -> TopoDS_Shape:
+        pipe = BRepOffsetAPI_MakePipeShell(spine)
+        pipe.SetMode(guide, False)
+        pipe.SetTolerance(1e-6, 1e-6, 1e-4)
+        pipe.SetMaxSegments(1000)
+        pipe.Add(section, False, False)
+        pipe.Build()
+        if not pipe.IsDone() or not pipe.MakeSolid():
+            raise KernelError(
+                "sweep_helix: OCCT could not turn the profile about the axis"
+            )
+        return pipe.Shape()
+
+    def build() -> TopoDS_Shape:
+        outer, *holes = profile.wires(place)
+        solid = swept(outer)
+        for hole in holes:
+            cut = boolean(
+                "sweep_helix",
+                BRepAlgoAPI_Cut(solid, swept(TopoDS.Wire(hole.Reversed()))),
+            )
+            if cut is None:
+                raise KernelError("sweep_helix: the holes remove the whole profile")
+            solid = cut
+        return solid
+
+    return Shape(kernel_call("sweep_helix", build))

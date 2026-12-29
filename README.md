@@ -80,6 +80,7 @@ solidfunc, plus a gasket drawn from flat profiles and an assembly.
 - **[Profiles](https://davidstraub.de/solidfunc/guide/profiles/)** from lines, arcs, ellipses, and splines, which you can combine,
   offset, and round at the corners
 - **Solids** from primitives, extrusions, revolutions, lofts, and sweeps
+  along paths and helices
 - **Changes to solids:** union, difference, and intersection, placing and
   mirroring, splitting and cross-sections, fillets, chamfers, and shells
 - **[Selection](https://davidstraub.de/solidfunc/guide/selecting/) and measurement:** faces, edges, and vertices, volume, area,

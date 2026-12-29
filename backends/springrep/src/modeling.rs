@@ -664,6 +664,30 @@ fn _sweep(py: Python<'_>, profile: &Profile, plane: PlaneTuple, path: &Path3D) -
     .map_err(|error| kernel_error("sweep", error))
 }
 
+/// Turn a profile about an axis by `turns` while it rises `pitch` a turn.
+#[pyfunction]
+fn _sweep_helix(
+    py: Python<'_>,
+    profile: &Profile,
+    plane: PlaneTuple,
+    origin: [f64; 3],
+    axis: [f64; 3],
+    pitch: f64,
+    turns: f64,
+) -> PyResult<Shape> {
+    let frame = frame(plane)?;
+    let screw = sweep::Helix {
+        origin: point(origin),
+        axis: crate::vector(axis),
+        rise: pitch / TAU,
+        sign: 1.0,
+    };
+    let name = feature("sweep_helix");
+    py.detach(|| sweep::helix(&profile.sketch, &frame, &screw, turns * TAU, &name))
+        .map(|brep| Shape { brep })
+        .map_err(|error| kernel_error("sweep_helix", error))
+}
+
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Path3D>()?;
     module.add_function(wrap_pyfunction!(_polyline3d, module)?)?;
@@ -674,5 +698,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_loft, module)?)?;
     module.add_function(wrap_pyfunction!(_loft_paths, module)?)?;
     module.add_function(wrap_pyfunction!(_sweep, module)?)?;
+    module.add_function(wrap_pyfunction!(_sweep_helix, module)?)?;
     Ok(())
 }

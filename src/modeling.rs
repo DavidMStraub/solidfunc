@@ -47,6 +47,9 @@ fn outer(profile: &Profile) -> PyResult<&[Seg2]> {
     Ok(&profile.region.outer.segs)
 }
 
+/// How far a wall may be from its exact screw surface, in millimetres.
+const SCREW_TOLERANCE: f64 = 1e-5;
+
 const JOIN_TOLERANCE: f64 = solidcore_ops::prism::EXTRUDE_TOLERANCE;
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -537,6 +540,36 @@ fn _sweep(py: Python<'_>, profile: &Profile, frame: Frame, path: &Path3D) -> PyR
     .map_err(|error| kernel_error("sweep", error))
 }
 
+/// Turn a profile about an axis by `turns` while it rises `pitch` a turn.
+#[pyfunction]
+fn _sweep_helix(
+    py: Python<'_>,
+    profile: &Profile,
+    frame: Frame,
+    origin: [f64; 3],
+    axis: [f64; 3],
+    pitch: f64,
+    turns: f64,
+) -> PyResult<Shape> {
+    let options = sweep::ScrewSweepOptions {
+        law: None,
+        tolerance: SCREW_TOLERANCE,
+        walls: sweep::ScrewWalls::Joined,
+    };
+    py.detach(|| {
+        let mut bodies = profile
+            .placed(&plane(frame))?
+            .into_iter()
+            .map(|curves| sweep::screw_sweep_with(&curves, origin, axis, pitch, turns, &options));
+        let mut body = bodies.next().ok_or(Error::Empty)??;
+        for hole in bodies {
+            body = boolean(body, hole?, BooleanOp::Subtract)?.ok_or(Error::Empty)?;
+        }
+        Ok(Shape { body })
+    })
+    .map_err(|error| kernel_error("sweep_helix", error))
+}
+
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Path3D>()?;
     module.add_function(wrap_pyfunction!(_polyline3d, module)?)?;
@@ -547,5 +580,6 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_loft, module)?)?;
     module.add_function(wrap_pyfunction!(_loft_paths, module)?)?;
     module.add_function(wrap_pyfunction!(_sweep, module)?)?;
+    module.add_function(wrap_pyfunction!(_sweep_helix, module)?)?;
     Ok(())
 }

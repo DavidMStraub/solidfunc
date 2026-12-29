@@ -78,9 +78,16 @@ softened = sf.fillet(bracket, sf.corners(bracket), radius=2)
 SolidCore, the default kernel, rounds corners between straight lines only. Where a corner
 touches an arc or a spline, round the edge of the solid instead.
 
-## Four ways to make a solid
+## Ways to make a solid
 
-**Extrude** moves a profile straight along its plane's normal, as above.
+**Extrude** moves a profile straight along its plane's normal, as above. `twist_deg` turns
+it on the way, about the origin of its plane:
+
+```python
+bar = sf.extrude(
+    sf.profile(sf.rectangle(size_x=8, size_y=8)), distance=40, twist_deg=90
+)
+```
 
 **Revolve** turns it around an axis that lies in its plane. Draw half the cross-section,
 on one side of the axis:
@@ -113,6 +120,26 @@ tube = sf.sweep(ring, route)
 ![A tube with a mitred corner](../images/tube.png)
 
 Sharp corners between straight segments are mitred.
+
+**Sweep along a helix** with `sweep_helix`, for springs and threads. The profile stands
+beside the axis, in a plane that contains it. `pitch` is the distance from one turn to the
+next:
+
+```python
+wire = sf.profile(sf.circle(radius=1, center=(10, 0), plane=upright))
+spring = sf.sweep_helix(wire, axis_direction=(0, 0, 1), pitch=4, turns=5)
+```
+
+For a thread, draw the groove and subtract it from a rod. Let the groove stick out a little
+past the rod's surface:
+
+```python
+groove = sf.polygon([(4.2, -0.6), (4.2, 0.6), (3.3, 0.1), (3.3, -0.1)], plane=upright)
+cutter = sf.sweep_helix(
+    sf.profile(groove), axis_direction=(0, 0, 1), pitch=1.25, turns=12
+)
+threaded = sf.translate(sf.cylinder(radius=4, height=18), z=-2) - cutter
+```
 
 **Loft** blends between profiles on different planes:
 

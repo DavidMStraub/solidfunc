@@ -193,6 +193,15 @@ class Kernel(Protocol):
     def _sweep(
         self, profile: NativeProfile, plane: Frame, path: NativePath3D
     ) -> NativeShape: ...
+    def _sweep_helix(
+        self,
+        profile: NativeProfile,
+        plane: Frame,
+        origin: Point3,
+        axis: Point3,
+        pitch: float,
+        turns: float,
+    ) -> NativeShape: ...
 
     # Topology.
     def _edges(self, shape: NativeShape) -> tuple[NativeEdge, ...]: ...

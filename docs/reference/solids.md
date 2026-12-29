@@ -1,7 +1,7 @@
 # Solids
 
 Functions that make a solid. Primitives are centred in X and Y and stand on z = 0. The
-[guide](../guide/profiles.md#four-ways-to-make-a-solid) shows when to use which.
+[guide](../guide/profiles.md#ways-to-make-a-solid) shows when to use which.
 
 ## Primitives
 
@@ -22,6 +22,8 @@ Functions that make a solid. Primitives are centred in X and Y and stand on z = 
 ::: solidfunc.revolve
 
 ::: solidfunc.sweep
+
+::: solidfunc.sweep_helix
 
 ::: solidfunc.loft
 
