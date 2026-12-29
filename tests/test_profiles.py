@@ -7,9 +7,6 @@ import solidfunc as sf
 
 KERNEL = sf.current_kernel()
 
-no_2d_fillet = pytest.mark.kernel_differs(
-    "solidcore", "SolidCore has no 2D corner fillet"
-)
 lines_and_arcs = pytest.mark.kernel_differs(
     "springrep", "springrep combines regions of lines and arcs only"
 )
@@ -149,7 +146,6 @@ def test_offset_needs_a_nonzero_distance() -> None:
         sf.offset(square(0, 0, 10), distance=0.0)
 
 
-@no_2d_fillet
 def test_fillet_corners() -> None:
     p = square(0, 0, 10)
     rounded = sf.fillet(p, [(0, 0), (10, 10)], radius=2.0)
@@ -166,7 +162,6 @@ def test_fillet_takes_corners_of_the_profile() -> None:
         sf.fillet(square(0, 0, 10), [], radius=1.0)
 
 
-@no_2d_fillet
 def test_a_filleted_profile_moves_with_its_corners() -> None:
     rounded = sf.fillet(square(0, 0, 10), [(0, 0)], radius=2.0)
     turned = sf.Plane(origin=(0, 0, 3), x_dir=(0, 1, 0), y_dir=(-1, 0, 0))
@@ -176,11 +171,67 @@ def test_a_filleted_profile_moves_with_its_corners() -> None:
     assert sf.volume(sf.sweep(placed, route)) == pytest.approx(2 * (100 - (4 - pi)))
 
 
-def test_solidcore_refuses_2d_fillets() -> None:
-    if KERNEL != "solidcore":
-        pytest.skip("only SolidCore lacks them")
-    with pytest.raises(sf.KernelError, match="no 2D corner fillet"):
-        sf.fillet(square(0, 0, 10), [(0, 0)], radius=1.0)
+def test_fillet_inward_corners_and_holes() -> None:
+    ell = square(0, 0, 10) - square(5, 5, 10)
+    assert area(sf.fillet(ell, [(5, 5)], radius=2.0)) == pytest.approx(75 + 4 - pi)
+    holed = square(0, 0, 10) - square(3, 3, 4)
+    rounded = sf.fillet(holed, [(3, 3), (7, 7)], radius=1.0)
+    assert area(rounded) == pytest.approx(84 + 2 * (1 - pi / 4))
+
+
+def test_fillet_corners_that_are_not_square() -> None:
+    # Each corner of a triangle turns by 120 degrees.
+    triangle = sf.profile(sf.regular_polygon(sides=3, inradius=3.0))
+    rounded = sf.fillet(triangle, sf.corners(triangle), radius=1.0)
+    assert area(rounded) == pytest.approx(area(triangle) - 3 * 3**0.5 + pi)
+
+
+def test_a_fillet_must_fit_the_sides() -> None:
+    with pytest.raises(sf.KernelError):
+        sf.fillet(square(0, 0, 10), [(0, 0)], radius=11.0)
+    with pytest.raises(sf.KernelError):
+        sf.fillet(square(0, 0, 10), [(0, 0), (10, 0)], radius=6.0)
+
+
+solidcore_only = pytest.mark.skipif(
+    KERNEL != "solidcore", reason="solidfunc makes these fillets on SolidCore only"
+)
+
+
+@solidcore_only
+def test_two_fillets_can_use_up_a_side() -> None:
+    p = square(0, 0, 10)
+    disc = sf.fillet(p, sf.corners(p), radius=5.0)
+    assert area(disc) == pytest.approx(25 * pi)
+    assert sf.corners(disc) == ()
+
+
+@solidcore_only
+def test_a_fillet_must_not_cross_another_boundary() -> None:
+    holed = square(0, 0, 10) - sf.profile(sf.circle(radius=0.5, center=(1, 1)))
+    assert area(sf.fillet(holed, [(0, 0)], radius=1.0)) < area(holed)
+    for radius in (3.0, 9.0):  # the arc crosses the hole, or leaves it outside
+        with pytest.raises(sf.KernelError, match="cross the outline or a hole"):
+            sf.fillet(holed, [(0, 0)], radius=radius)
+
+
+@solidcore_only
+def test_solidcore_fillets_corners_between_lines_only() -> None:
+    half = square(0, 0, 10) & sf.profile(sf.circle(radius=8.0))
+    assert area(sf.fillet(half, [(0, 0)], radius=2.0)) == pytest.approx(17 * pi - 4)
+    with pytest.raises(sf.KernelError, match="between straight lines only"):
+        sf.fillet(half, [(8, 0)], radius=1.0)
+
+
+@solidcore_only
+def test_a_fillet_keeps_a_spline_whole() -> None:
+    arch = sf.spline([(10, 0), (5, 6), (0, 0)])
+    sides = [sf.line((0, 0), (0, -5)), sf.line((0, -5), (10, -5))]
+    p = sf.profile(sf.path([arch, *sides, sf.line((10, -5), (10, 0))]))
+    rounded = sf.fillet(p, [(0, -5), (10, -5)], radius=2.0)
+    assert area(rounded) == pytest.approx(area(p) - 2 * (4 - pi))
+    faces = len(sf.faces(sf.extrude(rounded, distance=1.0)))
+    assert faces == len(sf.faces(sf.extrude(p, distance=1.0))) + 2
 
 
 @lines_and_arcs

@@ -65,9 +65,18 @@ frame = sf.extrude(outer - sf.offset(outer, distance=-3), distance=10)
 <!-- render: frame -->
 ![A thin-walled frame with one round end](../images/frame.png)
 
-Growing outwards rounds the corners. For a rounded rectangle, use `corner_radius`, which
-works on every kernel. Rounding chosen corners with `fillet(profile, corners, ...)`
-does not work on SolidCore, the default kernel. Round the edges of the solid instead.
+Growing outwards rounds the corners. For a rounded rectangle, use `corner_radius`. To round
+chosen corners, pass them to `fillet`. `corners` lists the corners of a profile as points
+on its plane:
+
+```python
+ell = sf.profile(sf.polygon([(0, 0), (40, 0), (40, 10), (10, 10), (10, 30), (0, 30)]))
+bracket = sf.fillet(ell, [(10, 10)], radius=6)
+softened = sf.fillet(bracket, sf.corners(bracket), radius=2)
+```
+
+SolidCore, the default kernel, rounds corners between straight lines only. Where a corner
+touches an arc or a spline, round the edge of the solid instead.
 
 ## Four ways to make a solid
 

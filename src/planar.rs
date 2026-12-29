@@ -32,7 +32,7 @@ pub(super) struct Curve2D {
     /// The whole curve where it is not one segment.
     nurbs: Option<Nurbs2>,
     #[pyo3(get)]
-    start: (f64, f64),
+    pub(super) start: (f64, f64),
     #[pyo3(get)]
     end: (f64, f64),
 }
@@ -79,6 +79,25 @@ impl Path2D {
 }
 
 impl Curve2D {
+    /// One of the kernel's segments as a curve.
+    pub(super) fn of_segment(segment: Seg2) -> Curve2D {
+        let (start, _, end, _) = ends(&segment);
+        Curve2D {
+            segments: vec![segment],
+            nurbs: None,
+            start: (start.x, start.y),
+            end: (end.x, end.y),
+        }
+    }
+
+    /// The ends of a straight line, `None` for any other curve.
+    pub(super) fn as_line(&self) -> Option<(Vec2, Vec2)> {
+        match (&self.nurbs, self.segments.as_slice()) {
+            (None, &[Seg2::Line { a, b }]) => Some((a, b)),
+            _ => None,
+        }
+    }
+
     /// This curve on `plane`, as one spatial curve.
     pub(super) fn placed(&self, plane: &Plane) -> Option<Curve> {
         let Some(nurbs) = &self.nurbs else {
@@ -128,7 +147,7 @@ pub(super) struct Profile {
     pub(super) region: Region2,
     /// The outer boundary, then the holes, as drawn: a spline or an ellipse as one curve, where
     /// `region` has its pieces.
-    loops: Vec<Vec<Curve2D>>,
+    pub(super) loops: Vec<Vec<Curve2D>>,
 }
 
 impl Profile {
@@ -153,24 +172,26 @@ impl Profile {
 
     /// The profile of a region the kernel made, each segment one curve.
     pub(super) fn of_region(region: Region2) -> Profile {
-        let curves = |lp: &Loop2| {
-            lp.segs
-                .iter()
-                .map(|&seg| {
-                    let (start, _, end, _) = ends(&seg);
-                    Curve2D {
-                        segments: vec![seg],
-                        nurbs: None,
-                        start: (start.x, start.y),
-                        end: (end.x, end.y),
-                    }
-                })
-                .collect()
-        };
+        let curves = |lp: &Loop2| lp.segs.iter().copied().map(Curve2D::of_segment).collect();
         Profile {
             loops: region.loops().map(curves).collect(),
             region,
         }
+    }
+
+    /// The profile of closed boundaries that are known to fit together, the outer one first.
+    pub(super) fn of_loops(loops: Vec<Vec<Curve2D>>) -> Option<Profile> {
+        let mut segments = loops.iter().map(|curves| Loop2 {
+            segs: curves
+                .iter()
+                .flat_map(|curve| curve.segments.iter().copied())
+                .collect(),
+        });
+        let region = Region2 {
+            outer: segments.next()?,
+            holes: segments.collect(),
+        };
+        Some(Profile { region, loops })
     }
 
     fn has_freeform(&self) -> bool {
@@ -452,7 +473,7 @@ fn bezier_point(mut p: Vec<[f64; 3]>, t: f64) -> [f64; 2] {
 }
 
 /// Points along a segment from its start, its end left out.
-fn samples(segment: &Seg2) -> Vec<[f64; 2]> {
+pub(super) fn samples(segment: &Seg2) -> Vec<[f64; 2]> {
     let one = |p: Vec2| [p.x, p.y, 1.0];
     let control = match *segment {
         Seg2::Line { a, .. } => return vec![[a.x, a.y]],

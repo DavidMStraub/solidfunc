@@ -78,7 +78,7 @@ solidfunc, plus a gasket drawn from flat profiles and an assembly.
 ## What works, and what doesn't yet
 
 - **[Profiles](https://davidstraub.de/solidfunc/guide/profiles/)** from lines, arcs, ellipses, and splines, which you can combine,
-  offset, and, except on SolidCore, round at the corners
+  offset, and round at the corners
 - **Solids** from primitives, extrusions, revolutions, lofts, and sweeps
 - **Changes to solids:** union, difference, and intersection, placing and
   mirroring, fillets, chamfers, and shells

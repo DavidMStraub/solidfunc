@@ -6,9 +6,9 @@ switch kernels, see [Choosing a kernel](guide/kernels.md).
 
 ## What differs
 
-- **2D:** SolidCore has no corner fillet for profiles. springrep combines,
-  offsets, and fillets profiles of lines and arcs only, and refuses an
-  offset that would split an area.
+- **2D:** On SolidCore, `fillet` rounds a profile's corners between straight
+  lines only. springrep combines, offsets, and fillets profiles of lines and
+  arcs only, and refuses an offset that would split an area.
 - **Solids from profiles:** springrep sweeps along straight segments or along
   one curve, not a path of both.
 - **Errors and files:** only SolidCore names the largest fillet radius that
@@ -42,8 +42,9 @@ in-memory format, so they exchange STEP.
   like a curve, belongs to no kernel, while a solid stays on the kernel that
   built it.
 - The kernels differ most in 2D. SolidCore has exact region booleans and a
-  round offset of lines and arcs, but no corner fillet; springrep's regions take
-  lines and arcs only; OCCT does all of it for any curve.
+  round offset of lines and arcs, but no corner fillet, so solidfunc rounds the
+  corners between straight lines itself; springrep's regions take lines and arcs
+  only; OCCT does all of it for any curve.
 - Selection by surface type depends on how the kernel stores surfaces.
   SolidCore stores a round on a straight edge as a cone with a zero
   half-angle, which solidfunc reports as a cylinder. The walls of a swept

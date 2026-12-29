@@ -120,8 +120,9 @@ def fillet(
     this exact ``shape``. For a profile, give corner points from
     ``corners(profile)``; each becomes an arc tangent to both curves that
     meet there. ``radius`` is positive, finite, and in millimetres. The
-    kernel may refuse a radius that does not fit the geometry. SolidCore
-    has no 2D fillet and raises ``KernelError`` for profiles.
+    kernel may refuse a radius that does not fit the geometry. On a
+    profile, SolidCore rounds corners between straight lines only and
+    raises ``KernelError`` for others.
     """
     if isinstance(shape, Profile):
         return _fillet_profile(shape, cast("Iterable[Point2D]", edges), radius)

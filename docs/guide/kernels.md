@@ -46,7 +46,7 @@ you selected before don't carry over.
 
 | | SolidCore | springrep | OCCT |
 | --- | --- | --- | --- |
-| Round the corners of a profile | no | lines and arcs only | yes |
+| Round the corners of a profile | between straight lines only | lines and arcs only | yes |
 | Combine profiles with splines | yes | no | yes |
 | Offset profiles with splines | no | no | yes |
 | Offset that splits an area or removes an edge | yes | no | yes |
