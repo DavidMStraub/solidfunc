@@ -84,7 +84,7 @@ solidfunc, plus a gasket drawn from flat profiles and an assembly.
 - **Changes to solids:** union, difference, and intersection, placing and
   mirroring, splitting and cross-sections, fillets, chamfers, and shells
 - **[Selection](https://davidstraub.de/solidfunc/guide/selecting/) and measurement:** faces, edges, and vertices, volume, area,
-  centroid, and bounds
+  centroid, bounds, and the distance between two shapes
 - **[Assemblies](https://davidstraub.de/solidfunc/guide/assemblies/)** of several parts, with a check that they fit
 - **[Files](https://davidstraub.de/solidfunc/guide/files/):** STEP import and export
 

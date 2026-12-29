@@ -13,6 +13,8 @@ See the guide on [viewing and files](../guide/files.md). `assembly.import_step` 
 
 ::: solidfunc.bounds
 
+::: solidfunc.distance
+
 ::: solidfunc.Bounds
 
 ## Files and other libraries

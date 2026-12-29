@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use pyo3::exceptions::PyValueError;
 use pyo3::import_exception;
 use pyo3::prelude::*;
+use springrep::distance::{self, Selection};
 use springrep::math::{Point3, Transform, Vec3};
 use springrep::topo::Brep;
 use springrep::{Error, boolean, edit, measure, primitive, step};
@@ -230,6 +231,16 @@ fn _centroid(py: Python<'_>, shape: &Shape, relative_accuracy: f64) -> [f64; 3] 
     [centre.x, centre.y, centre.z]
 }
 
+#[pyfunction]
+fn _distance(py: Python<'_>, left: &Shape, right: &Shape) -> PyResult<f64> {
+    py.detach(|| {
+        let (a, b) = (&left.brep, &right.brep);
+        distance::closest(a, &Selection::body(a), b, &Selection::body(b))
+    })
+    .map(|closest| closest.distance)
+    .map_err(|error| kernel_error("distance", error))
+}
+
 fn moved(shape: &Shape, transform: &Transform) -> Shape {
     let mut brep = shape.brep.clone();
     brep.transform(transform);
@@ -370,6 +381,7 @@ fn _core_springrep(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_place, module)?)?;
     module.add_function(wrap_pyfunction!(_intersection, module)?)?;
     module.add_function(wrap_pyfunction!(_difference, module)?)?;
+    module.add_function(wrap_pyfunction!(_distance, module)?)?;
     module.add_function(wrap_pyfunction!(_volume, module)?)?;
     module.add_function(wrap_pyfunction!(_translate, module)?)?;
     module.add_function(wrap_pyfunction!(_rotate, module)?)?;

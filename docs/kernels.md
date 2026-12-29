@@ -14,6 +14,8 @@ switch kernels, see [Choosing a kernel](guide/kernels.md).
 - **Helices:** SolidCore joins turns that overlap; springrep and OCCT refuse
   them, and profiles that touch the axis. OCCT's booleans can go wrong on
   threads: a nut came out with the wrong volume, without an error.
+- **Distance:** OCCT can miss that two solids overlap: it gave 0.04 mm for one
+  pair of tori in about 30,000 random pairs.
 - **Errors and files:** only SolidCore names the largest fillet radius that
   fits; springrep and OCCT put a STEP part's name on the product rather
   than the solid.

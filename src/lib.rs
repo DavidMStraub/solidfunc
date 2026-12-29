@@ -3,9 +3,12 @@
 //! Public functions and argument conventions live in the Python package. Bodies never expose
 //! a mutating method to Python; a transformation copies its input before editing the copy.
 
+use std::iter;
+
 use pyo3::exceptions::PyValueError;
 use pyo3::import_exception;
 use pyo3::prelude::*;
+use solidcore_ops::measure::PointClass;
 use solidcore_ops::{affine, Body, BooleanOp, Error, Result};
 use solidcore_step::write::product::{solidcore_bodies, Header};
 
@@ -188,6 +191,109 @@ fn _centroid(py: Python<'_>, shape: &Shape, relative_accuracy: f64) -> PyResult<
         .map_err(|error| kernel_error("centroid", error))
 }
 
+/// The distance between two solids: zero where they touch or share material.
+#[pyfunction]
+fn _distance(py: Python<'_>, left: &Shape, right: &Shape) -> PyResult<f64> {
+    py.detach(|| distance(&left.body, &right.body))
+        .map_err(|error| kernel_error("distance", error))?
+        .ok_or_else(|| KernelError::new_err("distance: SolidCore did not find the closest points"))
+}
+
+/// `None` if the search for the closest points does not settle. SolidCore's `solid_gap` would
+/// prove its answer, but gives up on many curved shapes, such as a pin in one of a plate's holes.
+fn distance(a: &Body, b: &Body) -> Result<Option<f64>> {
+    let (a_record, a_order) = a.to_record()?;
+    let (b_record, b_order) = b.to_record()?;
+    let a_faces: Vec<_> = (0..a_record.faces.len()).collect();
+    let b_faces: Vec<_> = (0..b_record.faces.len()).collect();
+    let start = a.closest_faces(&a_order, &a_faces, b, &b_order, &b_faces)?;
+    if start.distance <= 0.0 {
+        return Ok(Some(0.0));
+    }
+    // Faces apart can still belong to a solid buried in the other's material.
+    if reaches_into(a, b)? || reaches_into(b, a)? {
+        return Ok(Some(0.0));
+    }
+    // The solver can stop short of the closest points, even for a ball beside a box, or find
+    // points that are only closest nearby. The closest point to a point is reliable, so go
+    // back and forth until nothing is gained, also from the closest of points spread over
+    // both solids.
+    let spread = |body: &Body, order| -> Result<Vec<_>> {
+        let samples = body.area_samples(order, SPACING, SAMPLES)?;
+        Ok(samples.points.iter().map(|sample| sample.point).collect())
+    };
+    let b_points = spread(b, &b_order)?;
+    let near = |p: &[f64; 3]| {
+        let squared = |q: &[f64; 3]| (0..3).map(|i| (p[i] - q[i]).powi(2)).sum::<f64>();
+        b_points.iter().map(squared).fold(f64::INFINITY, f64::min)
+    };
+    let a_points = spread(a, &a_order)?;
+    let sampled = a_points
+        .iter()
+        .min_by(|p, q| near(p).total_cmp(&near(q)))
+        .copied();
+
+    let step = |on_a: [f64; 3]| -> Result<_> {
+        let nearest = b.closest_to_point(&b_order, &b_faces, &[], on_a)?;
+        let on_b = nearest.ok_or(Error::Exception)?.to;
+        let nearest = a.closest_to_point(&a_order, &a_faces, &[], on_b)?;
+        nearest.ok_or(Error::Exception)
+    };
+    let mut gap = start.distance;
+    for start in iter::once(start.from).chain(sampled) {
+        let mut on_a = start;
+        let mut settled = false;
+        for _ in 0..MAX_ROUNDS {
+            let first = step(on_a)?;
+            let second = step(first.to)?;
+            gap = gap.min(first.distance).min(second.distance);
+            settled = first.distance - second.distance < SETTLED;
+            if settled {
+                break;
+            }
+            on_a = ahead(on_a, first.to, second.to);
+        }
+        if !settled {
+            return Ok(None);
+        }
+    }
+    Ok(Some(gap))
+}
+
+/// Where three points in a row are heading if each step is shorter than the last by the same
+/// factor. Between surfaces almost in contact the steps are many and small.
+fn ahead(first: [f64; 3], second: [f64; 3], third: [f64; 3]) -> [f64; 3] {
+    let length = |p: [f64; 3], q: [f64; 3]| {
+        let squared = (0..3).map(|i| (q[i] - p[i]).powi(2)).sum::<f64>();
+        squared.sqrt()
+    };
+    let (before, last) = (length(first, second), length(second, third));
+    if last >= before {
+        return third;
+    }
+    let factor = last / (before - last);
+    std::array::from_fn(|i| third[i] + factor * (third[i] - second[i]))
+}
+
+/// Rounds of two steps between two solids before their closest points count as not found.
+const MAX_ROUNDS: usize = 500;
+/// The gain of a step, in mm, at which the closest points count as found.
+const SETTLED: f64 = 1e-10;
+/// How densely to spread points over a solid, in mm, and how many to use at most.
+const SPACING: f64 = 0.1;
+const SAMPLES: usize = 400;
+
+/// Whether a point under some face of `body` lies in the material of `other`.
+fn reaches_into(body: &Body, other: &Body) -> Result<bool> {
+    let points = body.material_points(usize::MAX)?;
+    for class in other.classify_points(&points)? {
+        if matches!(class?, PointClass::Inside) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn transformed(shape: &Shape, matrix: &affine::Matrix) -> Result<Shape> {
     let body = shape.body.copy()?;
     body.transform(matrix)?;
@@ -275,6 +381,7 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_place, module)?)?;
     module.add_function(wrap_pyfunction!(_intersection, module)?)?;
     module.add_function(wrap_pyfunction!(_difference, module)?)?;
+    module.add_function(wrap_pyfunction!(_distance, module)?)?;
     module.add_function(wrap_pyfunction!(_volume, module)?)?;
     module.add_function(wrap_pyfunction!(_translate, module)?)?;
     module.add_function(wrap_pyfunction!(_rotate, module)?)?;

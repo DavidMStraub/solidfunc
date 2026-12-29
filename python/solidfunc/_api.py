@@ -273,6 +273,18 @@ def centroid(shape: Shape, *, relative_tolerance: float = 1e-9) -> Point3D:
     return x, y, z
 
 
+def distance(left: Shape, right: Shape, /) -> float:
+    """Return the shortest distance between two shapes in millimetres.
+
+    It is zero if they touch or share material, even if one lies entirely inside
+    the other's material. For a part in a cavity or a hole it is the distance to the
+    nearest wall. If a kernel can't find the closest points, it raises
+    ``KernelError``.
+    """
+    k = same_kernel("distance", (left, right))
+    return k._distance(left._native, right._native)
+
+
 def translate(shape: Shape, *, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> Shape:
     """Return a translated copy of ``shape``.
 

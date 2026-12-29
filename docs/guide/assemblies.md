@@ -59,6 +59,18 @@ for clash in assembly.interferences(wrong):
     print(clash.first, clash.second, f"{clash.volume:.0f} mm³")
 ```
 
+`distance` measures the gap between two shapes, for example the play of a pin in its hole:
+
+```python
+plate = sf.box(size_x=30, size_y=30, size_z=5)
+bored = plate - sf.cylinder(radius=5.2, height=5)
+pin = sf.cylinder(radius=5, height=20)
+print(f"{sf.distance(bored, pin):.2f} mm")  # 0.20 mm
+```
+
+It works on shapes where they stand. For the parts of an assembly, take them from
+`assembly.placed(box)`.
+
 ## Use a part several times
 
 Build the part once and use it in several nodes. The STEP file then holds it once too.

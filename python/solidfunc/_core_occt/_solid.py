@@ -8,9 +8,13 @@ import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+import nanocct.TopoDS as TopoDS
 from nanocct.Bnd import Bnd_Box
+from nanocct.BRep import BRep_Tool
 from nanocct.BRepBndLib import BRepBndLib
-from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
+from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeVertex, BRepBuilderAPI_Transform
+from nanocct.BRepClass3d import BRepClass3d_SolidClassifier
+from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
 from nanocct.BRepPrimAPI import (
     BRepPrimAPI_MakeBox,
     BRepPrimAPI_MakeCone,
@@ -18,7 +22,7 @@ from nanocct.BRepPrimAPI import (
     BRepPrimAPI_MakeSphere,
     BRepPrimAPI_MakeTorus,
 )
-from nanocct.gp import gp_Ax1, gp_Ax2, gp_Trsf
+from nanocct.gp import gp_Ax1, gp_Ax2, gp_Pnt, gp_Trsf
 from nanocct.IFSelect import IFSelect_ReturnStatus
 from nanocct.Interface import Interface_Static
 from nanocct.Message import Message
@@ -29,7 +33,7 @@ from nanocct.STEPControl import (
     STEPControl_Writer,
 )
 from nanocct.TCollection import TCollection_HAsciiString
-from nanocct.TopAbs import TopAbs_ShapeEnum
+from nanocct.TopAbs import TopAbs_ShapeEnum, TopAbs_State
 from nanocct.TopExp import TopExp_Explorer
 from nanocct.TopoDS import TopoDS_Shape
 
@@ -118,6 +122,51 @@ def _area(shape: Shape, relative_accuracy: float) -> float:
 def _centroid(shape: Shape, relative_accuracy: float) -> list[float]:
     centre = volume_props(shape.occt, relative_accuracy).CentreOfMass()
     return [centre.X(), centre.Y(), centre.Z()]
+
+
+def _reaches_into(shape: TopoDS_Shape, other: TopoDS_Shape) -> bool:
+    """Whether a solid of ``shape`` lies inside ``other``, given that no faces meet."""
+    inside = BRepClass3d_SolidClassifier(other)
+    solids = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_SOLID)
+    while solids.More():
+        corner = TopExp_Explorer(solids.Current(), TopAbs_ShapeEnum.TopAbs_VERTEX)
+        inside.Perform(BRep_Tool.Pnt_s(TopoDS.Vertex(corner.Current())), 1e-7)
+        if inside.State() == TopAbs_State.TopAbs_IN:
+            return True
+        solids.Next()
+    return False
+
+
+def _distance(left: Shape, right: Shape) -> float:
+    def closest(a: TopoDS_Shape, b: TopoDS_Shape) -> tuple[float, gp_Pnt]:
+        found = BRepExtrema_DistShapeShape(a, b)
+        if not found.IsDone() or found.NbSolution() == 0:
+            raise KernelError("distance: OCCT found no closest points")
+        return float(found.Value()), found.PointOnShape2(1)
+
+    def build() -> float:
+        # OCCT can stop short of the closest points, such as for a cone and a cylinder.
+        # Going back and forth between the solids until nothing is gained finds them.
+        gap, on_right = closest(left.occt, right.occt)
+        if gap > 0 and (
+            _reaches_into(left.occt, right.occt) or _reaches_into(right.occt, left.occt)
+        ):
+            return 0.0  # OCCT can miss a solid inside another
+        for _ in range(200):
+            if gap == 0:
+                return gap
+            _, on_left = closest(
+                BRepBuilderAPI_MakeVertex(on_right).Vertex(), left.occt
+            )
+            nearer, on_right = closest(
+                BRepBuilderAPI_MakeVertex(on_left).Vertex(), right.occt
+            )
+            if gap - nearer < 1e-10:
+                return min(gap, nearer)
+            gap = nearer
+        raise KernelError("distance: OCCT did not find the closest points")
+
+    return kernel_call("distance", build)
 
 
 def transformed(shape: Shape, trsf: gp_Trsf, operation: str) -> Shape:
