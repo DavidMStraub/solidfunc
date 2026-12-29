@@ -48,6 +48,39 @@ and on Python 3.11 the extra does not install. `SOLIDFUNC_KERNEL` is read once, 
   from its module globals outlive nanocct at interpreter exit, and nanobind then
   reports thousands of leaked objects. The backend clears its globals at exit.
 
+## Bugs found in OCCT
+
+Seen with OCCT 8.0.2. Except for the last one, they give a wrong result without an
+error.
+
+The backend works around these:
+
+- **Rounded profile corners.** `BRepFilletAPI_MakeFillet2d` can report success for a
+  corner it skipped or an arc that crosses a side, mostly beside arcs. In a face with
+  holes it joins the holes and the outline into one broken wire. The backend rounds each
+  boundary by itself, checks the result, and raises `KernelError` if a corner does not fit.
+- **Distances.** `BRepExtrema_DistShapeShape` can stop short of the closest points, and
+  can miss that one solid lies inside another. The backend refines the points and tests
+  for a solid inside the other.
+- **Helical sweeps.** Turns that overlap, or a profile that reaches the axis, give a
+  solid that crosses itself. The backend refuses them.
+- **Names in STEP files.** The writer leaves non-ASCII characters unescaped, and the
+  setting for the product name appends a count of the files written. The backend escapes
+  the characters and names the product itself.
+- **Sweeps with a sharp corner at an arc**, and the **volume and area** of shapes with
+  splines: see above.
+
+These remain:
+
+- **Booleans on threads** can be wrong. A threaded nut had 873 mm³ instead of 825, and
+  a groove cut along a whole rod left nothing.
+- **Distances of solids that overlap.** Two tori that share 0.11 mm³ were reported
+  0.04 mm apart, one case in about 30,000 random pairs.
+- **Threads read from STEP** can be wrong. A nut from SolidCore was 0.03% off, and
+  threaded rods from springrep between 4% and 90%. Whether OCCT or the file is at fault
+  is not known.
+- **Long helices.** A sweep of 100 turns fails with an error.
+
 ## Tests that differ
 
 Marked `kernel_differs("occt", ...)`, expected to fail on OCCT only:
@@ -59,7 +92,5 @@ Marked `kernel_differs("occt", ...)`, expected to fail on OCCT only:
 | `test_a_fillet_too_large_names_the_largest_that_fits` | OCCT's error does not name the largest radius that fits |
 | `test_step_file_and_input_preservation` | OCCT's STEP writer puts the part name on the product, not on `MANIFOLD_SOLID_BREP` |
 
-The other 284 tests pass, and one that checks a SolidCore refusal is
-skipped. Four of them fail on springrep, which cannot sweep along a path of a
-line and a spline or round a closed ellipse, and works on profile regions of
-lines and arcs only.
+The other tests pass, apart from a few that are skipped because they check another
+kernel's behaviour.

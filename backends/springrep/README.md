@@ -48,6 +48,22 @@ SOLIDFUNC_KERNEL=springrep uv run --no-sync pytest  # the suite on springrep
 - **Accuracy.** `relative_tolerance` reaches volume only; area and centroid use
   springrep's own accuracy.
 
+## Bugs found in springrep
+
+Seen with springrep 2.6.1. The binding works around these, which give a wrong result
+without an error:
+
+- **Rounded profile corners.** `Region::fillet` finds a corner by its two sides. Half a
+  disc has two corners between the same two sides, and both get rounded when only one is
+  asked for. The binding splits one of the sides to tell them apart.
+- **Holes cut off by a rounded corner** disappear from the profile. The binding raises
+  `KernelError`.
+
+This one raises an error:
+
+- **Corners beside an arc** are refused in rare cases where the fillet fits ("the region
+  crosses itself"): 4 of 8,479 random profiles, of which three were checked by hand.
+
 ## Tests that differ
 
 Marked `kernel_differs("springrep", ...)`, expected to fail on springrep only:
@@ -61,7 +77,8 @@ Marked `kernel_differs("springrep", ...)`, expected to fail on springrep only:
 | `test_booleans_of_freeform_profiles` | springrep combines, offsets, and fillets regions of lines and arcs only |
 | `test_offset_that_leaves_nothing` | springrep refuses an offset that swallows an edge, rather than returning nothing |
 
-The other 282 tests pass, and one that checks a SolidCore refusal is skipped. [`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
+The other tests pass, apart from a few that are skipped because they check another
+kernel's behaviour. [`bench/results.md`](https://github.com/DavidMStraub/solidfunc/blob/main/bench/results.md)
 compares the kernels' speed and accuracy.
 
 ## License
