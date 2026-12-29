@@ -24,3 +24,5 @@ Every function here returns a new object and leaves its inputs unchanged. See th
 ::: solidfunc.intersection
 
 ::: solidfunc.split
+
+::: solidfunc.section

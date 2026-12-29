@@ -14,21 +14,22 @@ from nanocct.BRepAlgoAPI import (
     BRepAlgoAPI_Cut,
     BRepAlgoAPI_Fuse,
 )
-from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_Transform
 from nanocct.BRepClass import BRepClass_FaceClassifier
 from nanocct.BRepFilletAPI import BRepFilletAPI_MakeFillet2d
 from nanocct.BRepGProp import BRepGProp
 from nanocct.BRepOffsetAPI import BRepOffsetAPI_MakeOffset
 from nanocct.BRepTools import BRepTools_WireExplorer
 from nanocct.GeomAbs import GeomAbs_JoinType
-from nanocct.gp import gp_Pnt, gp_Pnt2d, gp_Vec
+from nanocct.gp import gp_Ax3, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec
 from nanocct.GProp import GProp_GProps
 from nanocct.TopAbs import TopAbs_Orientation, TopAbs_ShapeEnum, TopAbs_State
 from nanocct.TopExp import TopExp_Explorer
 from nanocct.TopoDS import TopoDS_Face, TopoDS_Shape, TopoDS_Wire
 
-from ._base import KernelError, kernel_call, shape_list, unified
-from ._planar import _XY, Point2, Profile, _face_wires
+from ._base import KernelError, Shape, kernel_call, shape_list, unified
+from ._planar import _XY, PlaneTuple, Point2, Profile, _face_wires, placement
+from ._solid import _bounds
 
 # Corners closer than this, in millimetres, are the same corner.
 _CORNER_TOLERANCE = 1e-6
@@ -129,6 +130,36 @@ def _profile_offset(profile: Profile, distance: float) -> list[Profile]:
         return _regions(wires)
 
     return kernel_call("offset", run)
+
+
+def _section(shape: Shape, plane: PlaneTuple) -> list[Profile]:
+    def run() -> list[Profile]:
+        place = placement(plane)
+        frame = gp_Ax3(place.origin, place.normal, place.x)
+        lower, upper = _bounds(shape)
+        # Farther from the origin of the plane than any point of the shape.
+        reach = 1.0 + math.hypot(
+            *(
+                max(abs(a - o), abs(b - o))
+                for a, b, o in zip(lower, upper, plane[0], strict=True)
+            )
+        )
+        sheet = BRepBuilderAPI_MakeFace(gp_Pln(frame), -reach, reach, -reach, reach)
+        cut = BRepAlgoAPI_Common()
+        cut.SetArguments(shape_list([sheet.Face()]))
+        cut.SetTools(shape_list([shape.occt]))
+        cut.Build()
+        if not cut.IsDone() or cut.HasErrors():
+            raise KernelError("section: OCCT's boolean operation failed")
+        trsf = gp_Trsf()
+        trsf.SetDisplacement(frame, gp_Ax3())
+        flat = BRepBuilderAPI_Transform(unified(cut.Shape()), trsf, True).Shape()
+        made = [Profile(face) for face in _faces(flat)]
+        # Neighbouring faces of the solid can face opposite ways, which keeps
+        # `unified` from merging them; as profiles they all face up.
+        return _profile_boolean(made[:1], made[1:], "union") if len(made) > 1 else made
+
+    return kernel_call("section", run)
 
 
 def _ends(curve: BRepAdaptor_Curve, reversed_: bool) -> tuple[Point2, Point2, Point2]:

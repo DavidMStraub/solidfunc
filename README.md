@@ -81,7 +81,7 @@ solidfunc, plus a gasket drawn from flat profiles and an assembly.
   offset, and round at the corners
 - **Solids** from primitives, extrusions, revolutions, lofts, and sweeps
 - **Changes to solids:** union, difference, and intersection, placing and
-  mirroring, fillets, chamfers, and shells
+  mirroring, splitting and cross-sections, fillets, chamfers, and shells
 - **[Selection](https://davidstraub.de/solidfunc/guide/selecting/) and measurement:** faces, edges, and vertices, volume, area,
   centroid, and bounds
 - **[Assemblies](https://davidstraub.de/solidfunc/guide/assemblies/)** of several parts, with a check that they fit

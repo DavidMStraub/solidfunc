@@ -51,6 +51,10 @@ in-memory format, so they exchange STEP.
   pipe are B-splines on SolidCore, but cylinders on springrep and OCCT.
 - SolidCore's booleans consume their operands, so solidfunc copies its
   inputs to keep every value unchanged.
+- SolidCore's own plane section is wrong where the plane runs along a step of the
+  solid or only touches it, so solidfunc cuts the solid in two and reads the
+  cut face. The edges of such a face can miss each other by about 1e-6 mm;
+  solidfunc joins them, and raises `KernelError` if a face cannot be read whole.
 - SolidCore unites many bodies in one call, which became `union(*shapes)`.
 - The examples build on all three kernels with the same volumes, except for
   the duct: each kernel fits its smooth loft its own way, so the volumes differ

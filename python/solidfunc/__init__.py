@@ -48,6 +48,7 @@ from ._curves import (
     profile,
     rectangle,
     regular_polygon,
+    section,
     slot,
     spline,
 )
@@ -121,6 +122,7 @@ __all__ = [
     "regular_polygon",
     "revolve",
     "rotate",
+    "section",
     "set_kernel",
     "shell",
     "slot",

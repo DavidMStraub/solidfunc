@@ -108,6 +108,17 @@ upper, lower = sf.split(brick, middle)
 If the plane misses the solid, one of the two is `None`. To look inside a part, split it and
 show one half.
 
+`section` returns only the flat region where the plane cuts the solid, as a
+[profile](profiles.md):
+
+```python
+outline = sf.section(brick, middle)
+spacer = sf.extrude(outline, distance=2)  # a slice with the same outline
+```
+
+It is `None` if the plane misses the solid. A flat face that lies in the plane counts, so
+the plane through the top of a box gives its top face.
+
 ## Avoid coinciding faces
 
 Let cutters stick out a little past the material. When two faces coincide exactly,

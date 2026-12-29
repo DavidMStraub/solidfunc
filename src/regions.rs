@@ -5,14 +5,17 @@ use std::f64::consts::TAU;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use solidcore_ops::boolean::boolean;
 use solidcore_ops::prism::{
-    offset_planar_regions, planar_regions_boolean, segment_point, EXTRUDE_TOLERANCE,
+    extrude_planar_regions, offset_planar_regions, planar_faces_on, planar_regions_boolean,
+    region_area, segment_point, EXTRUDE_TOLERANCE,
 };
-use solidcore_ops::BooleanOp;
-use solidcore_record::{Region2, Seg2, Vec2};
+use solidcore_ops::{Body, BooleanOp, Error};
+use solidcore_record::{Loop2, Plane, Region2, Seg2, Vec2};
 
+use crate::modeling::{plane, Frame};
 use crate::planar::{ends, samples, Curve2D, Profile};
-use crate::{kernel_error, repr_number, repr_point, KernelError};
+use crate::{kernel_error, repr_number, repr_point, KernelError, Shape};
 
 /// Segments that meet at a smaller angle than this, in radians, meet smoothly.
 const SMOOTH: f64 = 1e-7;
@@ -72,6 +75,156 @@ fn _profile_corners(profile: PyRef<'_, Profile>) -> Vec<(f64, f64)> {
         }
     }
     found
+}
+
+/// The flat faces of `body` on `plane`, in the plane's coordinates. The edges of a face that a
+/// boolean cut can be off the plane by more than the tolerance profiles join to, and the kernel
+/// leaves out such a face without an error, so the tolerance grows until no face is missing.
+fn faces_on(body: &Body, plane: &Plane) -> Result<Vec<Region2>, Error> {
+    let order = body.own_order();
+    let along = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (x, y, origin): ([f64; 3], [f64; 3], [f64; 3]) =
+        (plane.x.into(), plane.y.into(), plane.origin.into());
+    let (mut expected, mut area) = (0, 0.0);
+    for face in 0..order.faces.len() {
+        let Some(facing) = body.face_plane_normal(&order, face)? else {
+            continue;
+        };
+        let facing: [f64; 3] = facing.value;
+        if along(facing, x).abs().max(along(facing, y).abs()) < 1e-9 {
+            let center: [f64; 3] = body.face_centroid(&order, face, 1e-6)?.centroid;
+            if (along(center, facing) - along(origin, facing)).abs() < 1e-6 {
+                expected += 1;
+                area += body.face_area(&order, face, 1e-6)?;
+            }
+        }
+    }
+    for tolerance in [EXTRUDE_TOLERANCE, 1e-6, 1e-5, 1e-4] {
+        let faces = planar_faces_on(body, &order, plane, tolerance)?;
+        if faces.len() >= expected {
+            let mut regions: Vec<_> = faces.into_iter().flat_map(|face| face.regions).collect();
+            let mut read = 0.0;
+            for region in &mut regions {
+                join(&mut region.outer);
+                region.holes.iter_mut().for_each(join);
+                read += region_area(region)?.value.abs();
+            }
+            if (read - area).abs() <= 1e-4 * area {
+                return Ok(regions);
+            }
+        }
+    }
+    Err(Error::Unsupported("a cut face that cannot be read"))
+}
+
+/// Close the gaps between a loop's segments: at an arc's end where only one of two neighbours is
+/// an arc, halfway otherwise.
+fn join(lp: &mut Loop2) {
+    let n = lp.segs.len();
+    if n < 2 {
+        return;
+    }
+    let is_arc = |seg: &Seg2| matches!(seg, Seg2::Arc { .. });
+    let joints: Vec<Vec2> = (0..n)
+        .map(|i| {
+            let (a, b) = (&lp.segs[i], &lp.segs[(i + 1) % n]);
+            let (end, start) = (ends(a).2, ends(b).0);
+            match (is_arc(a), is_arc(b)) {
+                (true, false) => end,
+                (false, true) => start,
+                _ => (end + start) * 0.5,
+            }
+        })
+        .collect();
+    for (i, seg) in lp.segs.iter_mut().enumerate() {
+        stretch(seg, joints[(i + n - 1) % n], joints[i]);
+    }
+}
+
+/// Move the ends of a segment by a small distance. An arc is turned and scaled as a whole.
+fn stretch(seg: &mut Seg2, from: Vec2, to: Vec2) {
+    let (first, _, last, _) = ends(seg);
+    if first == from && last == to {
+        return;
+    }
+    match seg {
+        Seg2::Line { a, b } | Seg2::Conic { a, b, .. } => (*a, *b) = (from, to),
+        Seg2::Cubic { p0, p3, .. } => (*p0, *p3) = (from, to),
+        Seg2::Bezier { n, p } => (p[0], p[usize::from(*n)]) = (from, to),
+        Seg2::Arc {
+            center,
+            radius,
+            start,
+            ..
+        } => {
+            let (old, new) = (last - first, to - from);
+            let square = dot(old, old);
+            if square < 1e-6 * *radius * *radius {
+                return; // nearly a whole turn: the chord gives no direction
+            }
+            let (scale, turn) = (
+                dot(old, new) / square,
+                (old.x * new.y - old.y * new.x) / square,
+            );
+            let arm = *center - first;
+            *center = from + Vec2::new(arm.x * scale - arm.y * turn, arm.x * turn + arm.y * scale);
+            *radius *= scale.hypot(turn);
+            *start += turn.atan2(scale);
+        }
+    }
+}
+
+/// Where `plane` cuts `body`. The kernel's own `plane_section_regions` is wrong where the plane
+/// lies along a step of the body or touches it, so the body is cut in two and the cut face read.
+fn section(body: &Body, plane: &Plane) -> Result<Vec<Region2>, Error> {
+    let (lower, upper) = body.bounds()?;
+    let origin = [plane.origin.x, plane.origin.y, plane.origin.z];
+    // Farther from the plane's origin than any point of the body.
+    let reach = (0..3)
+        .map(|i| {
+            (lower[i] - origin[i])
+                .abs()
+                .max((upper[i] - origin[i]).abs())
+        })
+        .fold(1.0, f64::hypot);
+    let square = Region2 {
+        outer: Loop2::polygon(&[
+            Vec2::new(-reach, -reach),
+            Vec2::new(reach, -reach),
+            Vec2::new(reach, reach),
+            Vec2::new(-reach, reach),
+        ]),
+        holes: Vec::new(),
+    };
+    let side = |from: f64, to: f64| {
+        let block = extrude_planar_regions(plane, std::slice::from_ref(&square), from, to)?;
+        match boolean(body.copy()?, block, BooleanOp::Intersect)? {
+            Some(half) => faces_on(&half, plane),
+            None => Ok(Vec::new()),
+        }
+    };
+    let mut areas = side(0.0, reach)?;
+    if !faces_on(body, plane)?.is_empty() {
+        // The plane lies along a face, so each side may hold only some of the section.
+        areas.extend(side(-reach, 0.0)?);
+    }
+    // Areas can overlap, or meet where the plane touches a surface from inside.
+    match areas.split_first() {
+        Some((first, rest)) if !rest.is_empty() => planar_regions_boolean(
+            std::slice::from_ref(first),
+            rest,
+            BooleanOp::Union,
+            EXTRUDE_TOLERANCE,
+        ),
+        _ => Ok(areas),
+    }
+}
+
+#[pyfunction]
+fn _section(py: Python<'_>, shape: &Shape, frame: Frame) -> PyResult<Vec<Profile>> {
+    py.detach(|| section(&shape.body, &plane(frame)))
+        .map(|made| made.into_iter().map(Profile::of_region).collect())
+        .map_err(|error| kernel_error("section", error))
 }
 
 #[pyfunction]
@@ -317,6 +470,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_profile_boolean, module)?)?;
     module.add_function(wrap_pyfunction!(_profile_corners, module)?)?;
     module.add_function(wrap_pyfunction!(_profile_offset, module)?)?;
+    module.add_function(wrap_pyfunction!(_section, module)?)?;
     module.add_function(wrap_pyfunction!(_profile_fillet, module)?)?;
     Ok(())
 }

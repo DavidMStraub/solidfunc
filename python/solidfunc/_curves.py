@@ -10,14 +10,15 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from math import atan2, cos, degrees, dist, hypot, isfinite, pi, radians, sin
-from typing import Literal, TypeAlias, final, overload
+from typing import Literal, TypeAlias, cast, final, overload
 
 from . import _splines
 from ._api import Point3D, _positive, _radius
 from ._backend import Kernel, NativeCurve2D, NativePath3D, NativeProfile
 from ._errors import EmptyResultError
 from ._frame import _XY, Plane, _cross, _plane_tuple
-from ._kernel import current
+from ._kernel import KernelName, current
+from ._shape import Shape, same_kernel
 
 Point2D: TypeAlias = tuple[float, float]
 _Vector: TypeAlias = tuple[float, ...]
@@ -45,6 +46,7 @@ __all__ = [
     "profile",
     "rectangle",
     "regular_polygon",
+    "section",
     "slot",
     "spline",
 ]
@@ -341,7 +343,13 @@ class _Filleted:
     radius: float
 
 
-_Step: TypeAlias = _Drawn | _Combined | _Offset | _Filleted
+@dataclass(frozen=True, slots=True)
+class _Section:
+    shape: Shape
+    frame: Plane  # the plane that cuts the shape; the coordinates are in it
+
+
+_Step: TypeAlias = _Drawn | _Combined | _Offset | _Filleted | _Section
 
 #: Corners closer than this, in millimetres, are the same corner.
 CORNER_TOLERANCE = 1e-6
@@ -369,6 +377,13 @@ def _made(kernel: Kernel, step: _Step) -> tuple[NativeProfile, ...]:
                 grown = kernel._profile_boolean(made, grown, "union")
             made = grown
         return tuple(made)
+    if isinstance(step, _Section):
+        shape = step.shape
+        if shape._kernel is not kernel:
+            from ._interface import convert
+
+            shape = convert(shape, kernel=cast(KernelName, kernel.KERNEL))
+        return tuple(kernel._section(shape._native, _plane_tuple(step.frame)))
     regions = []
     for region in step.of._native_in(kernel):
         chosen = [
@@ -480,10 +495,29 @@ def _remapped(
         new = _Combined(step.op, a, b)
     elif isinstance(step, _Offset):
         new = _Offset(_remapped(step.of, plane, at, turn), step.distance)
+    elif isinstance(step, _Section):
+        new = _Section(step.shape, _reframed(step.frame, at))
     else:
         corners = tuple(_pair(at(c)) for c in step.corners)
         new = _Filleted(_remapped(step.of, plane, at, turn), corners, step.radius)
     return Profile(plane, new)
+
+
+def _reframed(frame: Plane, at: Callable[[_Vector], _Vector]) -> Plane:
+    """The frame whose coordinates are ``at`` of the coordinates in ``frame``."""
+    zero = at((0.0, 0.0))
+    # The images of the axes, and how they give the new axes in the old coordinates.
+    x, y = (_sub2(at(axis), zero) for axis in ((1.0, 0.0), (0.0, 1.0)))
+    world = frame.origin
+    return Plane(
+        origin=frame.point(-_dot(x, zero), -_dot(y, zero)),
+        x_dir=_sub(frame.point(x[0], y[0]), world),
+        y_dir=_sub(frame.point(x[1], y[1]), world),
+    )
+
+
+def _sub2(a: Sequence[float], b: Sequence[float]) -> Point2D:
+    return a[0] - b[0], a[1] - b[1]
 
 
 def _require(operation: str, value: object) -> Profile:
@@ -1212,6 +1246,21 @@ def offset(profile: Profile, /, *, distance: float) -> Profile:
     if not made:
         raise EmptyResultError(f"offset: shrinking by {-distance:g} mm leaves nothing")
     return Profile(p.plane, step, {k.KERNEL: made})
+
+
+def section(shape: Shape, plane: Plane, /) -> Profile | None:
+    """Return the flat region where a plane cuts through a shape.
+
+    The profile lies on ``plane``, in its coordinates, with a hole wherever
+    the plane passes through a cavity. The plane is unlimited. A flat face
+    that lies in the plane belongs to the section, so the plane through the
+    top of a box gives the top face. ``None`` means that the plane misses
+    the shape or only touches it at points or along lines.
+    """
+    k = same_kernel("section", (shape,))
+    step = _Section(shape, plane)
+    made = _made(k, step)
+    return Profile(plane, step, {k.KERNEL: made}) if made else None
 
 
 def corners(profile: Profile, /) -> tuple[Point2D, ...]:

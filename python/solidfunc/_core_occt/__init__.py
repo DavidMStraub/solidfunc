@@ -46,6 +46,7 @@ from ._regions import (
     _profile_corners,
     _profile_fillet,
     _profile_offset,
+    _section,
 )
 from ._solid import (
     _area,
@@ -140,6 +141,7 @@ __all__ = [
     "_profile_corners",
     "_profile_fillet",
     "_profile_offset",
+    "_section",
     "_revolve",
     "_rotate",
     "_shell",

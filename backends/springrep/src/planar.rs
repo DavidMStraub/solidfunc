@@ -266,7 +266,7 @@ fn _path(curves: Vec<PyRef<'_, Curve2D>>) -> PyResult<Path2D> {
 }
 
 /// Winding number of `polygon` about `p`: nonzero inside.
-fn winding(polygon: &[Vec2], p: Vec2) -> i32 {
+pub(crate) fn winding(polygon: &[Vec2], p: Vec2) -> i32 {
     let mut w = 0;
     for i in 0..polygon.len() {
         let (a, b) = (polygon[i], polygon[(i + 1) % polygon.len()]);

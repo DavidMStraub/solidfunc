@@ -166,6 +166,7 @@ fn _profile_fillet(
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_profile_boolean, module)?)?;
     module.add_function(wrap_pyfunction!(_profile_offset, module)?)?;
+    module.add_function(wrap_pyfunction!(crate::section::_section, module)?)?;
     module.add_function(wrap_pyfunction!(_profile_corners, module)?)?;
     module.add_function(wrap_pyfunction!(_profile_fillet, module)?)?;
     Ok(())
