@@ -518,10 +518,15 @@ fn placement(lp: &Loop2, other: &Loop2) -> Option<LoopPlacement> {
     let cross = |o: [f64; 2], p: [f64; 2], q: [f64; 2]| {
         (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
     };
+    // Sides on one line can still lie apart.
+    let apart = |p: [f64; 2], p2: [f64; 2], q: [f64; 2], q2: [f64; 2]| {
+        (0..2).any(|k| p[k].max(p2[k]) < q[k].min(q2[k]) || q[k].max(q2[k]) < p[k].min(p2[k]))
+    };
     let theirs = sides(&b);
     for (p, p2) in sides(&a) {
         for &(q, q2) in &theirs {
-            if cross(p, p2, q) * cross(p, p2, q2) <= 0.0
+            if !apart(p, p2, q, q2)
+                && cross(p, p2, q) * cross(p, p2, q2) <= 0.0
                 && cross(q, q2, p) * cross(q, q2, p2) <= 0.0
             {
                 return None;

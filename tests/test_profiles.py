@@ -280,3 +280,19 @@ def test_a_fillet_keeps_a_spline_whole() -> None:
 def test_booleans_of_freeform_profiles() -> None:
     oval = sf.profile(sf.ellipse(radius_x=6.0, radius_y=3.0))
     assert area(oval - sf.profile(sf.circle(radius=1.0))) == pytest.approx(17 * pi)
+
+
+def test_holes_in_line_with_each_other_beside_a_curve() -> None:
+    bulge = sf.bezier([(10, 0), (16, 5), (10, 10)])
+    outline = sf.path([sf.polyline([(10, 10), (0, 10), (0, 0), (10, 0)]), bulge])
+    holes = [sf.rectangle(size_x=2, size_y=2, center=(x, 5)) for x in (3, 7)]
+    plate = sf.profile(outline, holes=holes)
+    assert area(plate) == pytest.approx(100 + 20 - 8)
+    notched = sf.path(
+        [sf.polyline([(10, 10), (4, 10), (4, 7), (0, 7), (0, 0), (10, 0)]), bulge]
+    )
+    in_line = sf.rectangle(size_x=2, size_y=2, center=(7, 6))
+    assert area(sf.profile(notched, holes=[in_line])) == pytest.approx(108 - 4)
+    overlapping = sf.rectangle(size_x=2, size_y=2, center=(5.5, 5))
+    with pytest.raises(ValueError, match="disjoint"):
+        sf.profile(notched, holes=[in_line, overlapping])
