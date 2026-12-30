@@ -61,6 +61,7 @@ from ._kinds import EdgeKind, FaceKind
 from ._mesh import Mesh, tessellate
 from ._modeling import extrude, loft, place, revolve, split, sweep, sweep_helix
 from ._shape import Edge, Face, Shape, Vertex
+from ._svg import import_svg
 from ._topology import chamfer, edges, faces, fillet, shell, vertices
 
 __version__ = version("solidfunc")
@@ -109,6 +110,7 @@ __all__ = [
     "fillet",
     "import_shape",
     "import_step",
+    "import_svg",
     "intersection",
     "kernel",
     "line",

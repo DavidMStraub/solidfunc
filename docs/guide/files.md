@@ -50,6 +50,50 @@ A STEP file can hold many parts. Choose the import by what you want to do with t
 
 There is no mesh export, such as STL, yet.
 
+## SVG drawings
+
+`sf.import_svg` reads the closed outlines of a drawing as profiles, one for each separate
+area. Use it for logos, lettering, and shapes drawn in a program such as Inkscape:
+
+```python
+from pathlib import Path
+
+Path("tag.svg").write_text("""
+<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20">
+  <rect id="outline" width="40" height="20" rx="4"/>
+  <g id="mark"><circle cx="8" cy="10" r="3"/><path d="M16 6h16v8h-16z"/></g>
+</svg>
+""")
+
+(outline,) = sf.import_svg("tag.svg", id="outline")
+top = sf.Plane(origin=(0, 0, 2))
+mark = [
+    sf.extrude(p, distance=1) for p in sf.import_svg("tag.svg", id="mark", plane=top)
+]
+tag = sf.extrude(outline, distance=3) - sf.union(*mark)
+```
+
+The lower left corner of the page lies at the plane's origin, and sizes are those of the
+drawing in millimetres. `id` picks one element or group. Without it you get every visible
+outline, in drawing order.
+
+Only the outlines count, not how they are painted:
+
+- A stroke's width is ignored, so a ring drawn as a circle with a wide stroke becomes a
+  full disc.
+- A white shape on a black one does not cut a hole. Subtract it, or combine the two in the
+  drawing (in Inkscape, Path > Combine).
+
+**Text** must be converted to paths first, because drawing it needs its font. In Inkscape
+use Path > Object to Path, or run:
+
+```sh
+inkscape in.svg --export-text-to-path --export-plain-svg -o out.svg
+```
+
+Open lines, outlines that cross themselves, images, clipping, and masks raise a
+`ValueError` that names the element.
+
 ## Parts from other Python libraries
 
 `sf.import_shape(obj)` takes a part straight from a library that supports

@@ -86,7 +86,7 @@ solidfunc, plus a gasket drawn from flat profiles and an assembly.
 - **[Selection](https://davidstraub.de/solidfunc/guide/selecting/) and measurement:** faces, edges, and vertices, volume, area,
   centroid, bounds, and the distance between two shapes
 - **[Assemblies](https://davidstraub.de/solidfunc/guide/assemblies/)** of several parts, with a check that they fit
-- **[Files](https://davidstraub.de/solidfunc/guide/files/):** STEP import and export
+- **[Files](https://davidstraub.de/solidfunc/guide/files/):** STEP import and export, SVG import
 
 Not supported yet: joints between parts, colours of single faces, and open
 surfaces that don't enclose a solid.

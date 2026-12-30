@@ -23,6 +23,8 @@ See the guide on [viewing and files](../guide/files.md). `assembly.import_step` 
 
 ::: solidfunc.import_step
 
+::: solidfunc.import_svg
+
 ::: solidfunc.import_shape
 
 ## Display
