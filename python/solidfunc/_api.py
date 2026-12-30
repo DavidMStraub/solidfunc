@@ -165,8 +165,8 @@ def union(shape: "Shape | Profile", /, *shapes: "Shape | Profile") -> "Shape | P
     """Return the material in any operand, preserving all inputs.
 
     Takes one or more shapes, or one or more profiles on one plane. So
-    ``union(*parts)`` combines a whole list of shapes in one kernel
-    operation. Disconnected regions are kept together in one value.
+    ``union(*parts)`` combines a whole list of shapes in one call.
+    Disconnected regions are kept together in one value.
     ``left + right`` unites two shapes or two profiles.
     """
     if not isinstance(shape, Shape):

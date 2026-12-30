@@ -171,15 +171,17 @@ def _union(left: Shape, right: Shape) -> Shape:
 
 
 def _union_all(shapes: list[Shape]) -> Shape:
+    """Unite two at a time: given three or more shapes at once, OCCT can lose material
+    without an error. Neighbours first, then the results, which stays fast for many."""
     if len(shapes) == 1:
         return Shape(shapes[0].occt)
-    fuse = BRepAlgoAPI_Fuse()
-    fuse.SetArguments(shape_list([shapes[0].occt]))
-    fuse.SetTools(shape_list(s.occt for s in shapes[1:]))
-    result = boolean("union", fuse)
-    if result is None:
-        raise KernelError("union: OCCT returned no solid")
-    return Shape(result)
+    while len(shapes) > 1:
+        united = [
+            _union(left, right)
+            for left, right in zip(shapes[::2], shapes[1::2], strict=False)
+        ]
+        shapes = united + shapes[2 * len(united) :]
+    return shapes[0]
 
 
 def _intersection(left: Shape, right: Shape) -> Shape | None:

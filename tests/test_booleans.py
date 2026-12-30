@@ -1,6 +1,7 @@
 """Analytical boolean results, empty sets, and operand preservation."""
 
 from collections.abc import Callable
+from math import hypot
 from operator import add, and_, sub
 
 import pytest
@@ -150,6 +151,23 @@ def test_union_of_many_shapes_in_one_call() -> None:
     single = sf.union(block)
     assert single is not block
     assert sf.volume(single) == pytest.approx(24)
+
+
+def test_union_in_one_call_keeps_all_material() -> None:
+    # OCCT's own union of all three at once returns less than half of this solid.
+    x_plane = sf.Plane(origin=(-98, -34, 23), x_dir=(0, 1, 0), y_dir=(0, 0, 1))
+    rod = sf.place(sf.cylinder(diameter=12, height=48), x_plane)
+    ball = sf.translate(sf.sphere(diameter=12), x=-50, y=-34, z=17)
+    axis = (-53, -34, 17)
+    strut = sf.place(
+        sf.cone(base_diameter=12, top_diameter=6, height=hypot(*axis)),
+        sf.Plane.from_normal(origin=(0, 0, 6), normal=axis),
+    )
+    parts = [rod, ball, strut]
+
+    united = sf.volume(sf.union(*parts))
+    assert united == pytest.approx(9941.84, abs=0.1)
+    assert united == pytest.approx(sf.volume(rod + ball + strut), rel=1e-6)
 
 
 def test_intersection_operator_raises_when_nothing_is_shared() -> None:

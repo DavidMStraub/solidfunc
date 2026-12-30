@@ -27,7 +27,8 @@ and on Python 3.11 the extra does not install. `SOLIDFUNC_KERNEL` is read once, 
   left out, as on the other kernels.
 - **Booleans.** OCCT keeps the faces and edges a boolean splits on one surface;
   `ShapeUpgrade_UnifySameDomain` merges them, as SolidCore's results have them. An
-  empty result becomes `None`.
+  empty result becomes `None`. `union(*shapes)` unites two at a time, not all in one
+  OCCT call (see the bugs below).
 - **Splines.** solidfunc fits splines through points itself, so OCCT gets the same
   control points as the other kernels.
 - **Sweeps.** Corners of a polyline path are mitred (`BRepBuilderAPI_RightCorner`);
@@ -59,6 +60,10 @@ The backend works around these:
   corner it skipped or an arc that crosses a side, mostly beside arcs. In a face with
   holes it joins the holes and the outline into one broken wire. The backend rounds each
   boundary by itself, checks the result, and raises `KernelError` if a corner does not fit.
+- **Unions of three or more solids** in one `BRepAlgoAPI_Fuse` can lose material or return
+  no solid, as where a cone runs into a ball at the end of a rod: one case kept 4303 of
+  9942 mm³. The backend unites two at a time, which gave the right volume in every such
+  case.
 - **Distances.** `BRepExtrema_DistShapeShape` can stop short of the closest points, and
   can miss that one solid lies inside another. The backend refines the points and tests
   for a solid inside the other.
