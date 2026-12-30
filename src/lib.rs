@@ -8,7 +8,7 @@ use std::iter;
 use pyo3::exceptions::PyValueError;
 use pyo3::import_exception;
 use pyo3::prelude::*;
-use solidcore_ops::measure::PointClass;
+use solidcore_ops::measure::{AreaPart, PointClass};
 use solidcore_ops::{affine, Body, BooleanOp, Error, Result};
 use solidcore_step::write::product::{solidcore_bodies, Header};
 
@@ -219,7 +219,7 @@ fn distance(a: &Body, b: &Body) -> Result<Option<f64>> {
     // back and forth until nothing is gained, also from the closest of points spread over
     // both solids.
     let spread = |body: &Body, order| -> Result<Vec<_>> {
-        let samples = body.area_samples(order, SPACING, SAMPLES)?;
+        let samples = body.area_samples(order, SPACING, SAMPLES, AreaPart::ALL)?;
         Ok(samples.points.iter().map(|sample| sample.point).collect())
     };
     let b_points = spread(b, &b_order)?;

@@ -14,12 +14,12 @@ crate-type = ["cdylib"]
 
 [dependencies]
 pyo3 = { version = "0.30.1", features = ["abi3-py311"] }
-solidcore = { git = "https://github.com/tangency-labs/solidcore", rev = "ab62149181c1005fd097d349c687e8b4fa26adac" }
-solidcore-convert = { git = "https://github.com/tangency-labs/solidcore", rev = "ab62149181c1005fd097d349c687e8b4fa26adac" }
-solidcore-ops = { git = "https://github.com/tangency-labs/solidcore", rev = "ab62149181c1005fd097d349c687e8b4fa26adac" }
-solidcore-record = { git = "https://github.com/tangency-labs/solidcore", rev = "ab62149181c1005fd097d349c687e8b4fa26adac" }
-solidcore-step = { git = "https://github.com/tangency-labs/solidcore", rev = "ab62149181c1005fd097d349c687e8b4fa26adac" }
-solidcore-tess = { git = "https://github.com/tangency-labs/solidcore", rev = "ab62149181c1005fd097d349c687e8b4fa26adac" }
+solidcore = { git = "https://github.com/tangency-labs/solidcore", rev = "79f6bfc712672da176ee00ce2fe64363b4addd69" }
+solidcore-convert = { git = "https://github.com/tangency-labs/solidcore", rev = "79f6bfc712672da176ee00ce2fe64363b4addd69" }
+solidcore-ops = { git = "https://github.com/tangency-labs/solidcore", rev = "79f6bfc712672da176ee00ce2fe64363b4addd69" }
+solidcore-record = { git = "https://github.com/tangency-labs/solidcore", rev = "79f6bfc712672da176ee00ce2fe64363b4addd69" }
+solidcore-step = { git = "https://github.com/tangency-labs/solidcore", rev = "79f6bfc712672da176ee00ce2fe64363b4addd69" }
+solidcore-tess = { git = "https://github.com/tangency-labs/solidcore", rev = "79f6bfc712672da176ee00ce2fe64363b4addd69" }
 
 [lints.rust]
 unsafe_code = "forbid"

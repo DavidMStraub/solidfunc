@@ -1,6 +1,6 @@
 # Benchmark results
 
-solidfunc 3331418 (uncommitted changes), Python 3.14.7, x86_64.
+solidfunc 90c1e23 (uncommitted changes), Python 3.14.7, x86_64.
 
 **Passed:** solidcore 37/37, springrep 37/37, occt 37/37. A case passes when its volume, area and centroid are all within 1e-06 (relative) of the closed-form answer, or when it is refused as it should be.
 
@@ -36,7 +36,7 @@ Correct significant digits of the least accurate measured value (15+ is full dou
 | shell_open_top | 15+ | 15+ | 15+ |
 | shell_closed_void | 15+ | 15+ | 15+ |
 | fillet_cylinder_rim | 15+ | 15+ | 15+ |
-| chamfer_cylinder_rim | 7 | 15+ | 15+ |
+| chamfer_cylinder_rim | 15+ | 15+ | 15+ |
 | fillet_hole_rim | 15+ | 15+ | 15+ |
 | napkin_ring | 15+ | 15+ | 14 |
 | coplanar_cut | 15+ | 15+ | 15+ |
@@ -57,38 +57,38 @@ Median of the timed builds, in milliseconds, on this machine.
 | box | <1 | <1 | <1 |
 | cylinder | <1 | <1 | <1 |
 | sphere | <1 | <1 | <1 |
-| cone | 2.2 | <1 | <1 |
-| frustum | 3.0 | <1 | <1 |
-| torus | 1.3 | <1 | <1 |
-| extrude_triangle | 2.4 | <1 | <1 |
+| cone | 2.0 | <1 | <1 |
+| frustum | 2.6 | <1 | <1 |
+| torus | <1 | <1 | <1 |
+| extrude_triangle | 2.3 | <1 | <1 |
 | extrude_plate_with_hole | 11 | <1 | <1 |
-| revolve_tube | 4.1 | <1 | <1 |
-| revolve_quarter_tube | 1.8 | <1 | <1 |
-| revolve_circle_to_torus | 8.7 | <1 | <1 |
-| sweep_straight | 3.7 | <1 | <1 |
-| sweep_mitred_corner | 5.3 | 1.7 | 1.7 |
+| revolve_tube | 3.0 | <1 | <1 |
+| revolve_quarter_tube | 1.7 | <1 | <1 |
+| revolve_circle_to_torus | 8.3 | <1 | <1 |
+| sweep_straight | 3.4 | <1 | <1 |
+| sweep_mitred_corner | 5.2 | 1.8 | 1.7 |
 | loft_pyramid_frustum | <1 | <1 | <1 |
-| difference_drilled_cube | 3.0 | <1 | 1.7 |
-| difference_cross_drilled_cube | 40 | 5.0 | 26 |
-| union_overlapping_boxes | 3.6 | <1 | 2.9 |
-| intersection_hemisphere | 2.8 | <1 | 1.1 |
+| difference_drilled_cube | 2.8 | <1 | 1.8 |
+| difference_cross_drilled_cube | 40 | 5.3 | 28 |
+| union_overlapping_boxes | 4.2 | <1 | 2.9 |
+| intersection_hemisphere | 2.7 | <1 | 1.1 |
 | transform_invariance | 1.3 | <1 | <1 |
-| difference_empty | 1.6 | <1 | 1.0 |
-| fillet_vertical_edges | 3.2 | <1 | 2.2 |
-| fillet_all_edges | 14 | 1.5 | 4.7 |
-| chamfer_top_edges | 8.0 | <1 | 2.1 |
-| shell_open_top | 6.1 | <1 | 4.0 |
-| shell_closed_void | 18 | <1 | 4.0 |
-| fillet_cylinder_rim | 13 | <1 | <1 |
-| chamfer_cylinder_rim | 66 | <1 | <1 |
-| fillet_hole_rim | 30 | <1 | 1.5 |
-| napkin_ring | 4.7 | <1 | 1.2 |
-| coplanar_cut | 3.9 | <1 | 1.7 |
-| union_stacked_cubes | 2.4 | <1 | 1.8 |
-| tangent_bite | 3.6 | <1 | 1.6 |
-| union_100_studs | 92 | 9.5 | 26 |
-| step_round_trip | 12 | 1.3 | 8.8 |
-| **total** | **376** | **25** | **98** |
+| difference_empty | 1.7 | <1 | 1.1 |
+| fillet_vertical_edges | 3.2 | <1 | 2.3 |
+| fillet_all_edges | 14 | 1.6 | 4.9 |
+| chamfer_top_edges | 6.0 | <1 | 2.2 |
+| shell_open_top | 6.4 | <1 | 3.9 |
+| shell_closed_void | 21 | <1 | 4.0 |
+| fillet_cylinder_rim | 12 | <1 | <1 |
+| chamfer_cylinder_rim | 9.8 | <1 | <1 |
+| fillet_hole_rim | 23 | <1 | 1.5 |
+| napkin_ring | 3.3 | <1 | 1.3 |
+| coplanar_cut | 4.6 | <1 | 1.6 |
+| union_stacked_cubes | 3.0 | <1 | 1.8 |
+| tangent_bite | 4.2 | <1 | 1.6 |
+| union_100_studs | 84 | 10 | 26 |
+| step_round_trip | 14 | 1.3 | 9.0 |
+| **total** | **300** | **27** | **100** |
 
 ## Face counts
 

@@ -32,14 +32,16 @@ accuracy and build times.
 
 ## Bugs found in SolidCore
 
-Seen at the revision solidfunc uses, `ab62149`. The bugs of springrep and OCCT are
+Seen at the revision solidfunc uses, `79f6bfc`. The bugs of springrep and OCCT are
 in their READMEs.
 
 solidfunc works around these, which give a wrong result without an error:
 
-- **Plane sections.** `plane_section_regions` is wrong where the plane runs along a
-  step of the solid or only touches it. solidfunc cuts the solid in two and reads the
-  cut face.
+- **Plane sections.** `plane_section_regions` refuses about 10% of random sections
+  because the curves miss each other by about 1e-6 mm. With a tolerance that joins
+  them it can be wrong where a section curve crosses itself, as where the plane
+  touches the inside of a torus. solidfunc cuts the solid in two and reads the cut
+  face.
 - **Reading a flat face.** `planar_faces_on` leaves out a face whose edges miss each
   other by about 1e-6 mm, as they can after such a cut. solidfunc joins the edges,
   checks the area, and raises `KernelError` if a face cannot be read whole.

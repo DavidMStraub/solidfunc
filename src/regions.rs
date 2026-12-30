@@ -174,8 +174,10 @@ fn stretch(seg: &mut Seg2, from: Vec2, to: Vec2) {
     }
 }
 
-/// Where `plane` cuts `body`. The kernel's own `plane_section_regions` is wrong where the plane
-/// lies along a step of the body or touches it, so the body is cut in two and the cut face read.
+/// Where `plane` cuts `body`. The kernel's own `plane_section_regions` refuses many sections of
+/// solids made by booleans, whose curves miss each other by about 1e-6 mm, and with a tolerance
+/// that joins them can be wrong where a section curve crosses itself. So the body is cut in two
+/// and the cut face read.
 fn section(body: &Body, plane: &Plane) -> Result<Vec<Region2>, Error> {
     let (lower, upper) = body.bounds()?;
     let origin = [plane.origin.x, plane.origin.y, plane.origin.z];
