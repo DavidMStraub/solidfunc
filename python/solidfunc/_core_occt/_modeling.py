@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from itertools import islice
 from typing import final
 
 import nanocct.TopoDS as TopoDS
@@ -226,13 +227,26 @@ def _self_crossing(points: Sequence[Point], normal: Sequence[float]) -> Point | 
     axis = max(range(3), key=lambda i: abs(normal[i]))
     keep = [(1, 2), (2, 0), (0, 1)][axis]
     flat = [(p[keep[0]], p[keep[1]]) for p in points]
-    for i in range(n):
-        p, p2 = flat[i], flat[(i + 1) % n]
-        r = (p2[0] - p[0], p2[1] - p[1])
-        for j in range(i + 2, n):
-            if i == 0 and j == n - 1:
+    segments = [(flat[i], flat[(i + 1) % n]) for i in range(n)]
+    low = [(min(p[0], q[0]), min(p[1], q[1])) for p, q in segments]
+    high = [(max(p[0], q[0]), max(p[1], q[1])) for p, q in segments]
+    # Only segments whose boxes overlap can cross. Sorted by where they start, those
+    # that overlap one along x follow it directly.
+    order = sorted(range(n), key=lambda i: low[i][0])
+    first: tuple[int, int, float] | None = None
+    for position, a in enumerate(order):
+        for b in islice(order, position + 1, None):
+            if low[b][0] > high[a][0]:
+                break
+            if low[b][1] > high[a][1] or low[a][1] > high[b][1]:
                 continue
-            q, q2 = flat[j], flat[(j + 1) % n]
+            i, j = min(a, b), max(a, b)
+            if j - i < 2 or (i == 0 and j == n - 1):
+                continue
+            if first is not None and (i, j) > first[:2]:
+                continue
+            (p, p2), (q, q2) = segments[i], segments[j]
+            r = (p2[0] - p[0], p2[1] - p[1])
             s = (q2[0] - q[0], q2[1] - q[1])
             d = r[0] * s[1] - r[1] * s[0]
             if d == 0:
@@ -241,13 +255,16 @@ def _self_crossing(points: Sequence[Point], normal: Sequence[float]) -> Point | 
             t = (qp[0] * s[1] - qp[1] * s[0]) / d
             w = (qp[0] * r[1] - qp[1] * r[0]) / d
             if 0 < t < 1 and 0 < w < 1:
-                a, b = points[i], points[(i + 1) % n]
-                return (
-                    a[0] + (b[0] - a[0]) * t,
-                    a[1] + (b[1] - a[1]) * t,
-                    a[2] + (b[2] - a[2]) * t,
-                )
-    return None
+                first = (i, j, t)
+    if first is None:
+        return None
+    i, _, t = first
+    start, end = points[i], points[(i + 1) % n]
+    return (
+        start[0] + (end[0] - start[0]) * t,
+        start[1] + (end[1] - start[1]) * t,
+        start[2] + (end[2] - start[2]) * t,
+    )
 
 
 def _check_section(index: int, path: Path3D) -> None:
